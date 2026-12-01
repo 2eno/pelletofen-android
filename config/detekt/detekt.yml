@@ -4,6 +4,7 @@ build:
 complexity:
   LongMethod:
     threshold: 120
+    ignoreAnnotated: ['Composable']
   LongParameterList:
     functionThreshold: 10
     constructorThreshold: 16
@@ -11,6 +12,7 @@ complexity:
     ignoreAnnotated: ['Composable']
   CyclomaticComplexMethod:
     threshold: 30
+    ignoreAnnotated: ['Composable']
     ignoreSimpleWhenEntries: true
   TooManyFunctions:
     active: false

@@ -47,6 +47,12 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = false
+            all {
+                // ./gradlew :app:testDebugUnitTest -PrecordScreenshots writes PNGs to app/screenshots
+                it.systemProperty("roborazzi.test.record", (project.findProperty("recordScreenshots") != null).toString())
+                it.systemProperty("roborazzi.output.dir", "$projectDir/screenshots")
+                it.maxHeapSize = "3g"
+            }
         }
     }
 
@@ -119,4 +125,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.work.testing)
     testImplementation(libs.room.testing)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
 }

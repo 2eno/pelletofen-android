@@ -160,7 +160,7 @@ class DemoStove(
         }
         flue += (flueTarget - flue) * (dt / 40.0).coerceAtMost(1.0)
         if (burning) {
-            water += dt * (0.05 + power * 0.03)
+            water += dt * (0.004 + power * 0.003)
             if (status == WORK) workingSeconds += dt.toLong()
         } else {
             water += (20.0 - water) * (dt / 3600.0).coerceAtMost(1.0)

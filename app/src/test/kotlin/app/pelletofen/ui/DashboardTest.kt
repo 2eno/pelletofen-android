@@ -1,0 +1,165 @@
+package app.pelletofen.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import app.pelletofen.core.backend.StoveException
+import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.data.repo.CommandProgress
+import app.pelletofen.data.settings.AppSettings
+import app.pelletofen.ui.dashboard.DashboardActions
+import app.pelletofen.ui.dashboard.DashboardContent
+import app.pelletofen.ui.dashboard.DashboardUi
+import app.pelletofen.ui.theme.PelletTheme
+import java.math.BigDecimal
+import kotlin.test.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "de-w411dp-h891dp")
+class DashboardTest {
+    @get:Rule val compose = createComposeRule()
+
+    private class Recorder : DashboardActions {
+        val calls = mutableListOf<String>()
+
+        override fun refresh() {
+            calls += "refresh"
+        }
+
+        override fun selectDevice(key: String) {
+            calls += "select $key"
+        }
+
+        override fun turnOn() {
+            calls += "on"
+        }
+
+        override fun turnOff() {
+            calls += "off"
+        }
+
+        override fun setValue(key: String, value: BigDecimal) {
+            calls += "set $key=${value.stripTrailingZeros().toPlainString()}"
+        }
+
+        override fun dismissCommand() {
+            calls += "dismiss"
+        }
+    }
+
+    private val actions = Recorder()
+
+    private fun show(ui: DashboardUi, confirmToggle: Boolean = false) {
+        compose.setContent {
+            PelletTheme(dynamicColor = false) {
+                DashboardContent(ui, actions, confirmToggleRequested = confirmToggle, now = Fixtures.t0.plusSeconds(300))
+            }
+        }
+    }
+
+    private fun scrollTo(tag: String) = compose.onNodeWithTag("dashboard").performScrollToNode(hasTestTag(tag))
+
+    @Test fun showsStatusAndValues() {
+        show(DashboardUi(Fixtures.state()))
+        compose.onNodeWithTag("status_text").assertTextContains("BETRIEB")
+        compose.onNodeWithText("Heizt").assertIsDisplayed()
+        scrollTo("water_current")
+        compose.onNodeWithTag("water_current").assertIsDisplayed()
+        compose.onNodeWithText("Soll: 65 °C").assertExists()
+    }
+
+    @Test fun powerOffNeedsConfirmation() {
+        show(DashboardUi(Fixtures.state()))
+        compose.onNodeWithTag("power_button").performClick()
+        assertEquals(emptyList<String>(), actions.calls)
+        compose.onNodeWithText("Ofen ausschalten?").assertIsDisplayed()
+        compose.onNodeWithTag("confirm_power").performClick()
+        assertEquals(listOf("off"), actions.calls)
+    }
+
+    @Test fun powerOnFromOffState() {
+        show(DashboardUi(Fixtures.state(view = Fixtures.view(heating = false))))
+        compose.onNodeWithTag("power_button").performClick()
+        compose.onNodeWithText("Ofen einschalten?").assertIsDisplayed()
+        compose.onNodeWithText("Abbrechen").performClick()
+        assertEquals(emptyList<String>(), actions.calls)
+    }
+
+    @Test fun widgetToggleOpensConfirmation() {
+        show(DashboardUi(Fixtures.state()), confirmToggle = true)
+        compose.onNodeWithText("Ofen ausschalten?").assertIsDisplayed()
+    }
+
+    @Test fun setpointIsSentOnlyOnApply() {
+        show(DashboardUi(Fixtures.state()))
+        scrollTo("water_plus")
+        compose.onNodeWithTag("water_plus").performClick()
+        compose.onNodeWithTag("water_plus").performClick()
+        compose.onNodeWithTag("water_draft").assertTextContains("67 °C")
+        assertEquals(emptyList<String>(), actions.calls)
+        scrollTo("water_apply")
+        compose.onNodeWithTag("water_apply").performClick()
+        assertEquals(listOf("set temp_water_set=67"), actions.calls)
+    }
+
+    @Test fun setpointStopsAtMaximum() {
+        show(DashboardUi(Fixtures.state()))
+        scrollTo("water_plus")
+        repeat(20) { compose.onNodeWithTag("water_plus").performClick() }
+        compose.onNodeWithTag("water_draft").assertTextContains("80 °C")
+        compose.onNodeWithTag("water_plus").assertIsNotEnabled()
+    }
+
+    @Test fun powerLevelSelection() {
+        show(DashboardUi(Fixtures.state()))
+        scrollTo("power_levels")
+        compose.onNodeWithContentDescription("Stufe 4").performClick()
+        assertEquals(listOf("set power_set=4"), actions.calls)
+    }
+
+    @Test fun alarmShowsBannerAndBlocksSwitchingOn() {
+        show(DashboardUi(Fixtures.state(view = Fixtures.view(heating = false, alarm = true))))
+        compose.onNodeWithTag("alarm_banner").assertIsDisplayed()
+        compose.onNodeWithText("AL 03 PELLETS LEER").assertIsDisplayed()
+        compose.onNodeWithTag("power_unavailable").assertIsDisplayed()
+        compose.onNodeWithTag("power_button").assertDoesNotExist()
+    }
+
+    @Test fun offlineBanner() {
+        show(DashboardUi(Fixtures.state(error = StoveException.StoveNotResponding(30))))
+        compose.onNodeWithText("Ofen offline").assertIsDisplayed()
+        compose.onNodeWithText("Erneut versuchen").performClick()
+        assertEquals(listOf("refresh"), actions.calls)
+    }
+
+    @Test fun commandProgressIsShown() {
+        val state = Fixtures.state().copy(
+            command = CommandProgress(
+                1,
+                Fixtures.device.key,
+                StoveCommand.SetValue("temp_water_set", BigDecimal(70)),
+                CommandProgress.Phase.CONFIRMED,
+                Fixtures.t0,
+            ),
+        )
+        show(DashboardUi(state, AppSettings()))
+        compose.onNodeWithText("Sollwert 70 °C: bestätigt").assertIsDisplayed()
+    }
+
+    @Test fun fahrenheitDisplay() {
+        show(DashboardUi(Fixtures.state(), AppSettings(temperatureUnit = app.pelletofen.data.settings.TemperatureUnit.FAHRENHEIT)))
+        compose.onNodeWithText("Soll: 149 °F").assertExists()
+    }
+}
