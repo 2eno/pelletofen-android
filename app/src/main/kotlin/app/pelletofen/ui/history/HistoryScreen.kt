@@ -256,10 +256,14 @@ fun HistoryContent(ui: HistoryUi, table: Boolean, onTable: (Boolean) -> Unit, on
 }
 
 @Composable
-private fun summary(series: List<ChartSeries>, unit: String, fmt: (Double) -> String): String = series.joinToString(". ") { s ->
+private fun summary(series: List<ChartSeries>, unit: String, fmt: (Double) -> String): String = series.map { s ->
     val v = s.points.map { it.second }
-    if (v.isEmpty()) "${s.label}: –" else "${s.label}: min ${fmt(v.min())} $unit, max ${fmt(v.max())} $unit, zuletzt ${fmt(v.last())} $unit"
-}
+    if (v.isEmpty()) {
+        "${s.label}: –"
+    } else {
+        stringResource(R.string.history_summary, s.label, "${fmt(v.min())} $unit", "${fmt(v.max())} $unit", "${fmt(v.last())} $unit")
+    }
+}.joinToString(". ")
 
 @Composable
 private fun ChartCard(title: String, content: @Composable () -> Unit) {

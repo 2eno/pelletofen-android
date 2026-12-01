@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
     <string name="app_name">Pelletofen</string>
 
     <!-- Navigation -->
@@ -21,13 +21,13 @@
     <string name="disclaimer_short">Inoffizielle App, nicht vom Hersteller. Nutzung auf eigene Verantwortung. Die App ersetzt keine Sicherheitsfunktion des Ofens.</string>
 
     <!-- States -->
-    <string name="state_off">Aus</string>
-    <string name="state_starting">Startet</string>
-    <string name="state_heating">Heizt</string>
-    <string name="state_idle">Bereitschaft</string>
-    <string name="state_shutting_down">Schaltet ab</string>
-    <string name="state_alarm">Alarm</string>
-    <string name="state_unknown">Unbekannt</string>
+    <string name="stove_state_off">Aus</string>
+    <string name="stove_state_starting">Startet</string>
+    <string name="stove_state_heating">Heizt</string>
+    <string name="stove_state_idle">Bereitschaft</string>
+    <string name="stove_state_shutting_down">Schaltet ab</string>
+    <string name="stove_state_alarm">Alarm</string>
+    <string name="stove_state_unknown">Unbekannt</string>
 
     <!-- Time -->
     <string name="time_just_now">gerade eben</string>
@@ -53,7 +53,6 @@
 
     <!-- Dashboard -->
     <string name="dash_water">Wasser</string>
-    <string name="dash_water_setpoint">Wasser-Soll</string>
     <string name="dash_power_level">Leistungsstufe</string>
     <string name="dash_flue">Abgas</string>
 
@@ -150,7 +149,10 @@
     <string name="clock_title">Uhr des Ofens</string>
     <string name="clock_stove">Ofen: %1$s</string>
     <string name="clock_phone">Handy: %1$s</string>
-    <string name="clock_difference">Abweichung: %1$d Minuten</string>
+    <plurals name="clock_difference">
+        <item quantity="one">Abweichung: %1$d Minute</item>
+        <item quantity="other">Abweichung: %1$d Minuten</item>
+    </plurals>
     <string name="clock_sync">Mit Handy-Uhrzeit abgleichen</string>
     <string name="clock_hint">Die Uhr wird für die ofeneigene Zeitschaltuhr gebraucht. Liegt die aktuelle Uhrzeit außerhalb der Grenzen der Registerkarte (bei manchen Öfen z. B. Minute 0), lehnt die App den Abgleich ab. Dann einfach eine Minute später erneut versuchen.</string>
     <string name="chrono_generic_hint">Die Bedeutung dieser Zeitschaltuhr-Register (z. B. wie Start- und Stoppzeit codiert sind) ist für deinen Ofen noch nicht bestätigt. Sie sind deshalb vorerst nur in der Expertenansicht änderbar. Exportiere im Registerbrowser die Registerliste, dann kann die Bearbeitung passend gebaut werden.</string>
@@ -288,7 +290,10 @@
     <string name="exception_note">Notiz (optional)</string>
     <string name="log_empty">Noch keine Ausführungen.</string>
     <string name="log_executed">ausgeführt %1$s</string>
-    <string name="log_attempts">%1$d Versuche</string>
+    <plurals name="log_attempts">
+        <item quantity="one">%1$d Versuch</item>
+        <item quantity="other">%1$d Versuche</item>
+    </plurals>
     <string name="result_running">läuft</string>
     <string name="result_success">erfolgreich</string>
     <string name="result_already">war bereits so</string>
@@ -335,7 +340,7 @@
     <string name="settings_eeprom_limit">Höchstens %1$d automatische Sollwert-Änderungen pro Tag</string>
     <string name="settings_eeprom_hint">Schützt den EEPROM-Speicher der Ofensteuerung vor Verschleiß. Manuelle Änderungen bleiben möglich, du bekommst dann einen Hinweis.</string>
     <string name="settings_cloud">Cloud (Experten)</string>
-    <string name="settings_cloud_hint">Nur ändern, wenn du weißt, was du tust. Eine Änderung meldet dich ab.</string>
+    <string name="settings_cloud_hint" tools:ignore="Typos">Nur ändern, wenn du weißt, was du tust. Eine Änderung meldet dich ab.</string>
     <string name="settings_brand_id">Brand-ID</string>
     <string name="settings_defaults">Standardwerte</string>
     <string name="settings_debug">Fehlersuche</string>
@@ -369,4 +374,9 @@
     <string name="widget_updated">Stand %1$s</string>
     <string name="widget_on_off">Ein/Aus</string>
     <string name="widget_water_description">Wasser %1$s %2$s</string>
+    <string name="history_summary">%1$s: Minimum %2$s, Maximum %3$s, zuletzt %4$s</string>
+    <!-- First start -->
+    <string name="notification_prompt_title">Benachrichtigungen erlauben?</string>
+    <string name="notification_prompt_text">Die App meldet Alarme des Ofens, fehlgeschlagene Zündung, knappe Pellets, einen offline gegangenen Ofen und fehlgeschlagene Zeitplan-Aktionen. Jeder Typ ist einzeln abschaltbar.</string>
+    <string name="notification_prompt_later">Später</string>
 </resources>

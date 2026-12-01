@@ -170,4 +170,16 @@ class ScreenshotTest {
         )
         shot("history") { app.pelletofen.ui.history.HistoryContent(ui, table = false, onTable = {}, onRange = {}) }
     }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xxhdpi", fontScale = 1.5f)
+    fun dashboardLargeFont() = shot("dashboard_large_font") {
+        DashboardContent(DashboardUi(Fixtures.state()), noop, now = Fixtures.t0.plusSeconds(300))
+    }
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
+    fun dashboardEnglish() = shot("dashboard_english") {
+        DashboardContent(DashboardUi(Fixtures.state(view = Fixtures.view(language = "ENG"))), noop, now = Fixtures.t0.plusSeconds(300))
+    }
 }

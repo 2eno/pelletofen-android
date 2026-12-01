@@ -44,6 +44,7 @@ data class AppSettings(
     val enabledNotifications: Set<NotificationType> = NotificationType.entries.toSet(),
     val debugLog: Boolean = false,
     val bufferReadTimeoutSeconds: Int = 30,
+    val notificationPromptShown: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://stufepelletitalia.agua-iot.com"
@@ -84,6 +85,7 @@ class SettingsRepository private constructor(private val store: DataStore<Prefer
         val notifications = stringSetPreferencesKey("notifications")
         val debug = booleanPreferencesKey("debug_log")
         val bufferTimeout = intPreferencesKey("buffer_timeout")
+        val notificationPrompt = booleanPreferencesKey("notification_prompt")
     }
 
     val settings: Flow<AppSettings> = store.data.map(::fromPrefs)
@@ -111,6 +113,7 @@ class SettingsRepository private constructor(private val store: DataStore<Prefer
                 ?.toSet() ?: d.enabledNotifications,
             debugLog = p[Keys.debug] ?: d.debugLog,
             bufferReadTimeoutSeconds = p[Keys.bufferTimeout] ?: d.bufferReadTimeoutSeconds,
+            notificationPromptShown = p[Keys.notificationPrompt] ?: d.notificationPromptShown,
         )
     }
 
@@ -137,6 +140,7 @@ class SettingsRepository private constructor(private val store: DataStore<Prefer
             p[Keys.notifications] = s.enabledNotifications.map { it.name }.toSet()
             p[Keys.debug] = s.debugLog
             p[Keys.bufferTimeout] = s.bufferReadTimeoutSeconds.coerceIn(10, 120)
+            p[Keys.notificationPrompt] = s.notificationPromptShown
         }
     }
 

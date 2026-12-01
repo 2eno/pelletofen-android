@@ -25,3 +25,8 @@
 
 # Demo register map resource
 -keep class app.pelletofen.core.demo.DemoStove { *; }
+
+# Cloud API: keep the Retrofit interface with its generic signatures (suspend + Response<JsonElement>)
+-keep interface app.pelletofen.cloud.AguaApi { *; }
+-keep class kotlinx.serialization.json.JsonElement
+-keep class kotlinx.serialization.json.JsonObject

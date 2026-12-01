@@ -1,17 +1,24 @@
 package app.pelletofen.ui.navigation
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +43,8 @@ import androidx.navigation.toRoute
 import app.pelletofen.R
 import app.pelletofen.data.repo.Session
 import app.pelletofen.data.repo.StoveRepository
+import app.pelletofen.data.settings.SettingsRepository
+import app.pelletofen.notify.Notifier
 import app.pelletofen.ui.appsettings.AppSettingsScreen
 import app.pelletofen.ui.dashboard.DashboardScreen
 import app.pelletofen.ui.history.HistoryScreen
@@ -49,6 +58,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable data object DashboardRoute
@@ -74,9 +84,21 @@ private enum class TopLevel(val route: Any, @StringRes val label: Int, val icon:
 }
 
 @HiltViewModel
-class RootViewModel @Inject constructor(repository: StoveRepository) : ViewModel() {
+class RootViewModel @Inject constructor(
+    repository: StoveRepository,
+    private val settings: SettingsRepository,
+    private val notifier: Notifier,
+) : ViewModel() {
     /** null while the session is being restored. */
     val session = repository.uiState.map { it.session }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Ask once for the notification permission (Android 13+). */
+    val askNotifications = settings.settings.map { !it.notificationPromptShown && !notifier.canPost() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun notificationPromptDone() {
+        viewModelScope.launch { settings.update { it.copy(notificationPromptShown = true) } }
+    }
 }
 
 /** Actions requested from outside (widget, tile, notification). */
@@ -107,6 +129,7 @@ private fun MainScaffold(externalAction: ExternalAction?, onExternalActionHandle
             null -> Unit
         }
     }
+    NotificationPrompt()
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             TopLevel.entries.forEach { item ->
@@ -153,4 +176,21 @@ private fun NavHostController.navigateTopLevel(route: Any) {
         launchSingleTop = true
         restoreState = true
     }
+}
+
+@Composable
+private fun NotificationPrompt(viewModel: RootViewModel = hiltViewModel()) {
+    val ask by viewModel.askNotifications.collectAsStateWithLifecycle()
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.notificationPromptDone() }
+    if (!ask || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    AlertDialog(
+        onDismissRequest = viewModel::notificationPromptDone,
+        icon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
+        title = { Text(stringResource(R.string.notification_prompt_title)) },
+        text = { Text(stringResource(R.string.notification_prompt_text)) },
+        confirmButton = {
+            TextButton(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text(stringResource(R.string.perm_allow)) }
+        },
+        dismissButton = { TextButton(onClick = viewModel::notificationPromptDone) { Text(stringResource(R.string.notification_prompt_later)) } },
+    )
 }

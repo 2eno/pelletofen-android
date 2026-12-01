@@ -82,7 +82,7 @@ fun resultLabel(result: String): String = stringResource(
         ExecResult.MISSED -> R.string.result_missed
         ExecResult.SUPERSEDED -> R.string.result_superseded
         ExecResult.RETRY -> R.string.result_retry
-        null -> R.string.state_unknown
+        null -> R.string.stove_state_unknown
     },
 )
 

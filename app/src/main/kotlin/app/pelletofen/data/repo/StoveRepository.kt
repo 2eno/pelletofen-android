@@ -65,6 +65,10 @@ class StoveRepository @Inject constructor(
     val uiState: StateFlow<StoveUiState> = _state.asStateFlow()
 
     private val backendMutex = Mutex()
+
+    /** Serializes reading the device list from the database and publishing it (no stale overwrite). */
+    private val localMutex = Mutex()
+    private var devicesInFlight: Deferred<List<StoveDevice>>? = null
     private val inFlight = HashMap<String, Deferred<StoveView>>()
     private val maps = HashMap<String, RegisterMap>()
     private val views = HashMap<String, StoveView>()
@@ -80,9 +84,6 @@ class StoveRepository @Inject constructor(
             }
         }
     }
-
-    /** Serializes reading the device list from the database and publishing it (no stale overwrite). */
-    private val localMutex = Mutex()
 
     /** Loads devices, register maps and last readings from the local database. */
     suspend fun reloadLocal() = localMutex.withLock {
@@ -137,8 +138,6 @@ class StoveRepository @Inject constructor(
         state.selected?.let { restoreCached(it) }
         scope.launch { runCatching { refresh(key) } }
     }
-
-    private var devicesInFlight: Deferred<List<StoveDevice>>? = null
 
     /** Fetches the device list from the backend and stores it. Concurrent calls share one request. */
     suspend fun loadDevices(): List<StoveDevice> {

@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.drawText
@@ -41,7 +42,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -96,8 +96,9 @@ fun LineChart(
     val labelStyle = MaterialTheme.typography.labelSmall
     var touchX by remember { mutableStateOf<Float?>(null) }
     val span = Duration.between(from, to)
-    val timeFmt = DateTimeFormatter.ofPattern(if (span <= Duration.ofDays(1)) "HH:mm" else "EEE", Locale.getDefault()).withZone(zone)
-    val tipFmt = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault()).withZone(zone)
+    val locale = LocalConfiguration.current.locales[0]
+    val timeFmt = DateTimeFormatter.ofPattern(if (span <= Duration.ofDays(1)) "HH:mm" else "EEE", locale).withZone(zone)
+    val tipFmt = DateTimeFormatter.ofPattern("EEE HH:mm", locale).withZone(zone)
     val values = series.flatMap { s -> s.points.map { it.second } }
 
     Column(modifier) {

@@ -84,13 +84,13 @@ fun stateColors(state: StoveState): Pair<Color, Color> {
 @Composable
 fun stateLabel(state: StoveState): String = stringResource(
     when (state) {
-        StoveState.OFF -> R.string.state_off
-        StoveState.STARTING -> R.string.state_starting
-        StoveState.HEATING -> R.string.state_heating
-        StoveState.IDLE -> R.string.state_idle
-        StoveState.SHUTTING_DOWN -> R.string.state_shutting_down
-        StoveState.ALARM -> R.string.state_alarm
-        StoveState.UNKNOWN -> R.string.state_unknown
+        StoveState.OFF -> R.string.stove_state_off
+        StoveState.STARTING -> R.string.stove_state_starting
+        StoveState.HEATING -> R.string.stove_state_heating
+        StoveState.IDLE -> R.string.stove_state_idle
+        StoveState.SHUTTING_DOWN -> R.string.stove_state_shutting_down
+        StoveState.ALARM -> R.string.stove_state_alarm
+        StoveState.UNKNOWN -> R.string.stove_state_unknown
     },
 )
 

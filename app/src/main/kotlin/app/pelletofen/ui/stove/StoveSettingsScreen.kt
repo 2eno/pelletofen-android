@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -222,7 +223,7 @@ private fun ClockCard(clock: StoveClockInfo, busy: Boolean, onSync: () -> Unit) 
             clock.stoveTime?.let {
                 val minutes = Duration.between(it, clock.phoneTime).toMinutes()
                 if (kotlin.math.abs(minutes) > 2) {
-                    Text(stringResource(R.string.clock_difference, minutes), color = MaterialTheme.colorScheme.error)
+                    Text(pluralStringResource(R.plurals.clock_difference, minutes.toInt(), minutes), color = MaterialTheme.colorScheme.error)
                 }
             }
             Button(onClick = onSync, enabled = !busy, modifier = Modifier.testTag("clock_sync")) { Text(stringResource(R.string.clock_sync)) }
