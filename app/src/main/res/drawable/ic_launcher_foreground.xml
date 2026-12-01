@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Own simple flame icon (no manufacturer artwork). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFDBC8"
+        android:pathData="M54,26C54,26 72,42 72,58C72,68 64,78 54,78C44,78 36,68 36,58C36,50 41,44 44,40C44,48 48,52 51,52C49,42 54,26 54,26Z" />
+    <path
+        android:fillColor="#FFFFB68A"
+        android:pathData="M54,50C54,50 63,58 63,65C63,71 59,75 54,75C49,75 45,71 45,65C45,61 48,58 49,56C50,60 52,62 54,62C53,57 54,50 54,50Z" />
+</vector>

@@ -1,0 +1,118 @@
+package app.pelletofen.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import app.pelletofen.R
+import app.pelletofen.core.backend.StoveException
+import app.pelletofen.core.command.CommandRejected
+import app.pelletofen.core.formula.toPlainNumber
+import app.pelletofen.core.register.RegisterDef
+import app.pelletofen.core.stove.StoveState
+import app.pelletofen.data.settings.TemperatureUnit
+import app.pelletofen.ui.theme.LocalStatusColors
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/** Converts and formats register values for display. Registers always hold °C. */
+object Units {
+    fun toDisplay(celsius: BigDecimal, unit: TemperatureUnit): BigDecimal = when (unit) {
+        TemperatureUnit.CELSIUS -> celsius
+        TemperatureUnit.FAHRENHEIT -> (celsius * BigDecimal(9)).divide(BigDecimal(5), 4, RoundingMode.HALF_UP) + BigDecimal(32)
+    }
+
+    fun fromDisplay(value: BigDecimal, unit: TemperatureUnit): BigDecimal = when (unit) {
+        TemperatureUnit.CELSIUS -> value
+        TemperatureUnit.FAHRENHEIT -> ((value - BigDecimal(32)) * BigDecimal(5)).divide(BigDecimal(9), 4, RoundingMode.HALF_UP)
+    }
+
+    fun symbol(unit: TemperatureUnit) = if (unit == TemperatureUnit.CELSIUS) "°C" else "°F"
+
+    fun temperature(celsius: BigDecimal?, unit: TemperatureUnit): String {
+        if (celsius == null) return "–"
+        val v = toDisplay(celsius, unit).setScale(1, RoundingMode.HALF_UP).toPlainNumber()
+        return "$v ${symbol(unit)}"
+    }
+
+    /** Value with the unit of the register (°C registers converted). */
+    fun value(def: RegisterDef?, value: BigDecimal?, unit: TemperatureUnit): String {
+        if (value == null) return "–"
+        if (def != null && def.unit?.contains("°") == true) return temperature(value, unit)
+        val text = value.setScale(2, RoundingMode.HALF_UP).toPlainNumber()
+        return def?.unit?.let { "$text $it" } ?: text
+    }
+}
+
+object Times {
+    private val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+    private val dateTime = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+
+    fun time(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String = time.format(instant.atZone(zone))
+
+    fun dateTime(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String = dateTime.format(instant.atZone(zone))
+}
+
+@Composable
+fun relativeTime(instant: Instant, now: Instant): String {
+    val d = Duration.between(instant, now)
+    return when {
+        d.seconds < 60 -> stringResource(R.string.time_just_now)
+        d.toMinutes() < 60 -> stringResource(R.string.time_minutes_ago, d.toMinutes())
+        d.toHours() < 24 -> stringResource(R.string.time_hours_ago, d.toHours())
+        else -> Times.dateTime(instant)
+    }
+}
+
+@Composable
+fun stateColors(state: StoveState): Pair<Color, Color> {
+    val c = LocalStatusColors.current
+    return when (state) {
+        StoveState.OFF, StoveState.UNKNOWN -> c.off
+        StoveState.STARTING -> c.starting
+        StoveState.HEATING -> c.heating
+        StoveState.IDLE -> c.idle
+        StoveState.SHUTTING_DOWN -> c.shuttingDown
+        StoveState.ALARM -> c.alarm
+    }
+}
+
+@Composable
+fun stateLabel(state: StoveState): String = stringResource(
+    when (state) {
+        StoveState.OFF -> R.string.state_off
+        StoveState.STARTING -> R.string.state_starting
+        StoveState.HEATING -> R.string.state_heating
+        StoveState.IDLE -> R.string.state_idle
+        StoveState.SHUTTING_DOWN -> R.string.state_shutting_down
+        StoveState.ALARM -> R.string.state_alarm
+        StoveState.UNKNOWN -> R.string.state_unknown
+    },
+)
+
+/** User-facing text for errors of the backend and the command gate. */
+@Composable
+fun errorText(error: Throwable): String = when (error) {
+    is StoveException.Network -> stringResource(R.string.error_network)
+    is StoveException.InvalidCredentials -> stringResource(R.string.error_credentials)
+    is StoveException.NotLoggedIn -> stringResource(R.string.error_not_logged_in)
+    is StoveException.Http -> stringResource(R.string.error_http, error.code)
+    is StoveException.StoveNotResponding -> stringResource(R.string.error_stove_not_responding, error.seconds)
+    is StoveException.WriteNotConfirmed -> stringResource(R.string.error_write_not_confirmed)
+    is StoveException.Protocol -> stringResource(R.string.error_protocol, error.message ?: "")
+    is CommandRejected -> when (error.reason) {
+        CommandRejected.Reason.ALARM_ACTIVE -> stringResource(R.string.reject_alarm)
+        CommandRejected.Reason.NOT_ALLOWED_IN_STATE -> stringResource(R.string.reject_state)
+        CommandRejected.Reason.OUT_OF_RANGE -> stringResource(R.string.reject_range)
+        CommandRejected.Reason.INVALID_STEP -> stringResource(R.string.reject_step)
+        CommandRejected.Reason.EXPERT_REQUIRED -> stringResource(R.string.reject_expert)
+        CommandRejected.Reason.NOT_WRITABLE -> stringResource(R.string.reject_read_only)
+        CommandRejected.Reason.NOT_SUPPORTED -> stringResource(R.string.reject_not_supported)
+        CommandRejected.Reason.INVALID -> stringResource(R.string.reject_invalid, error.message ?: "")
+    }
+    else -> error.message ?: error.javaClass.simpleName
+}

@@ -1,0 +1,1294 @@
+{
+ "comment": "Demo register map of a simulated water stove (made up for the demo mode, not from a real device).",
+ "registers": [
+  {
+   "reg_key": "status_get",
+   "reg_name_app": "Status",
+   "reg_type": "GET",
+   "offset": 33,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 255,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "status",
+   "enc_val": [
+    {
+     "lang": "ENG",
+     "value": 0,
+     "description": "OFF"
+    },
+    {
+     "lang": "GER",
+     "value": 0,
+     "description": "AUS"
+    },
+    {
+     "lang": "ITA",
+     "value": 0,
+     "description": "SPENTO"
+    },
+    {
+     "lang": "ENG",
+     "value": 1,
+     "description": "CHECK UP"
+    },
+    {
+     "lang": "GER",
+     "value": 1,
+     "description": "KONTROLLE"
+    },
+    {
+     "lang": "ITA",
+     "value": 1,
+     "description": "CHECK UP"
+    },
+    {
+     "lang": "ENG",
+     "value": 2,
+     "description": "LOAD PELLET"
+    },
+    {
+     "lang": "GER",
+     "value": 2,
+     "description": "PELLETLADUNG"
+    },
+    {
+     "lang": "ITA",
+     "value": 2,
+     "description": "CARICA PELLET"
+    },
+    {
+     "lang": "ENG",
+     "value": 3,
+     "description": "FLAME LIGHT"
+    },
+    {
+     "lang": "GER",
+     "value": 3,
+     "description": "FLAMMENBILDUNG"
+    },
+    {
+     "lang": "ITA",
+     "value": 3,
+     "description": "ACCENSIONE FIAMMA"
+    },
+    {
+     "lang": "ENG",
+     "value": 4,
+     "description": "WORK"
+    },
+    {
+     "lang": "GER",
+     "value": 4,
+     "description": "BETRIEB"
+    },
+    {
+     "lang": "ITA",
+     "value": 4,
+     "description": "LAVORO"
+    },
+    {
+     "lang": "ENG",
+     "value": 5,
+     "description": "CLEANING FIRE-POT"
+    },
+    {
+     "lang": "GER",
+     "value": 5,
+     "description": "BRENNTOPFREINIGUNG"
+    },
+    {
+     "lang": "ITA",
+     "value": 5,
+     "description": "PULIZIA BRACIERE"
+    },
+    {
+     "lang": "ENG",
+     "value": 6,
+     "description": "FINAL CLEANING"
+    },
+    {
+     "lang": "GER",
+     "value": 6,
+     "description": "ENDREINIGUNG"
+    },
+    {
+     "lang": "ITA",
+     "value": 6,
+     "description": "PULIZIA FINALE"
+    },
+    {
+     "lang": "ENG",
+     "value": 7,
+     "description": "ECO STOP"
+    },
+    {
+     "lang": "GER",
+     "value": 7,
+     "description": "ECO-STOP"
+    },
+    {
+     "lang": "ITA",
+     "value": 7,
+     "description": "ECO STOP"
+    },
+    {
+     "lang": "ENG",
+     "value": 8,
+     "description": "ALARM"
+    },
+    {
+     "lang": "GER",
+     "value": 8,
+     "description": "ALARM"
+    },
+    {
+     "lang": "ITA",
+     "value": 8,
+     "description": "ALLARME"
+    },
+    {
+     "lang": "ENG",
+     "value": 9,
+     "description": "MEMORY ALARM"
+    },
+    {
+     "lang": "GER",
+     "value": 9,
+     "description": "ALARMSPEICHER"
+    },
+    {
+     "lang": "ITA",
+     "value": 9,
+     "description": "MEMORIA ALLARME"
+    }
+   ]
+  },
+  {
+   "reg_key": "status_managed_get",
+   "reg_name_app": "On/Off",
+   "reg_type": "GET",
+   "offset": 232,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 255,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "status_managed",
+   "enc_val": [
+    {
+     "lang": "ENG",
+     "value": 85,
+     "description": "ON"
+    },
+    {
+     "lang": "GER",
+     "value": 85,
+     "description": "EIN"
+    },
+    {
+     "lang": "ITA",
+     "value": 85,
+     "description": "ACCESO"
+    },
+    {
+     "lang": "ENG",
+     "value": 170,
+     "description": "OFF"
+    },
+    {
+     "lang": "GER",
+     "value": 170,
+     "description": "AUS"
+    },
+    {
+     "lang": "ITA",
+     "value": 170,
+     "description": "SPENTO"
+    }
+   ]
+  },
+  {
+   "reg_key": "status_managed_on_enable",
+   "reg_name_app": "status_managed_on_enable",
+   "reg_type": "ENABLE",
+   "offset": 33,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 65535,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "status_managed_on",
+   "enable_val": [
+    {
+     "value": 0
+    }
+   ]
+  },
+  {
+   "reg_key": "status_managed_off_enable",
+   "reg_name_app": "status_managed_off_enable",
+   "reg_type": "ENABLE",
+   "offset": 33,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 65535,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "status_managed_off",
+   "enable_val": [
+    {
+     "value": 1
+    },
+    {
+     "value": 2
+    },
+    {
+     "value": 3
+    },
+    {
+     "value": 4
+    },
+    {
+     "value": 5
+    },
+    {
+     "value": 7
+    }
+   ]
+  },
+  {
+   "reg_key": "alarms_get",
+   "reg_name_app": "Alarms",
+   "reg_type": "GET",
+   "offset": 51,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 255,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "alarms",
+   "enc_val": [
+    {
+     "lang": "ENG",
+     "value": 0,
+     "description": "NO ALARM"
+    },
+    {
+     "lang": "GER",
+     "value": 0,
+     "description": "KEIN ALARM"
+    },
+    {
+     "lang": "ITA",
+     "value": 0,
+     "description": "NESSUN ALLARME"
+    },
+    {
+     "lang": "ENG",
+     "value": 1,
+     "description": "AL 01 BLACK OUT"
+    },
+    {
+     "lang": "GER",
+     "value": 1,
+     "description": "AL 01 STROMAUSFALL"
+    },
+    {
+     "lang": "ITA",
+     "value": 1,
+     "description": "AL 01 BLACK OUT"
+    },
+    {
+     "lang": "ENG",
+     "value": 2,
+     "description": "AL 02 IGNITION FAILED"
+    },
+    {
+     "lang": "GER",
+     "value": 2,
+     "description": "AL 02 ZÜNDUNG FEHLGESCHLAGEN"
+    },
+    {
+     "lang": "ITA",
+     "value": 2,
+     "description": "AL 02 MANCATA ACCENSIONE"
+    },
+    {
+     "lang": "ENG",
+     "value": 3,
+     "description": "AL 03 PELLETS FINISHED"
+    },
+    {
+     "lang": "GER",
+     "value": 3,
+     "description": "AL 03 PELLETS LEER"
+    },
+    {
+     "lang": "ITA",
+     "value": 3,
+     "description": "AL 03 PELLET ESAURITO"
+    },
+    {
+     "lang": "ENG",
+     "value": 4,
+     "description": "AL 04 FLUE GAS TEMPERATURE"
+    },
+    {
+     "lang": "GER",
+     "value": 4,
+     "description": "AL 04 ABGASTEMPERATUR"
+    },
+    {
+     "lang": "ITA",
+     "value": 4,
+     "description": "AL 04 TEMPERATURA FUMI"
+    },
+    {
+     "lang": "ENG",
+     "value": 5,
+     "description": "AL 05 EXTRACTOR FAULT"
+    },
+    {
+     "lang": "GER",
+     "value": 5,
+     "description": "AL 05 RAUCHGEBLÄSE DEFEKT"
+    },
+    {
+     "lang": "ITA",
+     "value": 5,
+     "description": "AL 05 ESTRATTORE GUASTO"
+    },
+    {
+     "lang": "ENG",
+     "value": 6,
+     "description": "AL 06 WATER OVERTEMPERATURE"
+    },
+    {
+     "lang": "GER",
+     "value": 6,
+     "description": "AL 06 WASSER ÜBERTEMPERATUR"
+    },
+    {
+     "lang": "ITA",
+     "value": 6,
+     "description": "AL 06 SOVRATEMPERATURA ACQUA"
+    }
+   ]
+  },
+  {
+   "reg_key": "alarms_enable",
+   "reg_name_app": "alarms_enable",
+   "reg_type": "ENABLE",
+   "offset": 33,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 255,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "alarms",
+   "enable_val": [
+    {
+     "value": 8
+    },
+    {
+     "value": 9
+    }
+   ]
+  },
+  {
+   "reg_key": "real_power_get",
+   "reg_name_app": "Real power",
+   "reg_type": "GET",
+   "offset": 52,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 255,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "real_power"
+  },
+  {
+   "reg_key": "power_set",
+   "reg_name_app": "Power",
+   "reg_type": "SET",
+   "offset": 32895,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 1,
+   "set_max": 5,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "power",
+   "enc_val": [
+    {
+     "lang": "ENG",
+     "value": 1,
+     "description": "P1"
+    },
+    {
+     "lang": "GER",
+     "value": 1,
+     "description": "Stufe 1"
+    },
+    {
+     "lang": "ITA",
+     "value": 1,
+     "description": "Potenza 1"
+    },
+    {
+     "lang": "ENG",
+     "value": 2,
+     "description": "P2"
+    },
+    {
+     "lang": "GER",
+     "value": 2,
+     "description": "Stufe 2"
+    },
+    {
+     "lang": "ITA",
+     "value": 2,
+     "description": "Potenza 2"
+    },
+    {
+     "lang": "ENG",
+     "value": 3,
+     "description": "P3"
+    },
+    {
+     "lang": "GER",
+     "value": 3,
+     "description": "Stufe 3"
+    },
+    {
+     "lang": "ITA",
+     "value": 3,
+     "description": "Potenza 3"
+    },
+    {
+     "lang": "ENG",
+     "value": 4,
+     "description": "P4"
+    },
+    {
+     "lang": "GER",
+     "value": 4,
+     "description": "Stufe 4"
+    },
+    {
+     "lang": "ITA",
+     "value": 4,
+     "description": "Potenza 4"
+    },
+    {
+     "lang": "ENG",
+     "value": 5,
+     "description": "P5"
+    },
+    {
+     "lang": "GER",
+     "value": 5,
+     "description": "Stufe 5"
+    },
+    {
+     "lang": "ITA",
+     "value": 5,
+     "description": "Potenza 5"
+    }
+   ]
+  },
+  {
+   "reg_key": "hydro_system_type_get",
+   "reg_name_app": "Hydraulic system",
+   "reg_type": "GET",
+   "offset": 32828,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 1,
+   "set_max": 4,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "hydro_system_type"
+  },
+  {
+   "reg_key": "temp_water_enable",
+   "reg_name_app": "temp_water_enable",
+   "reg_type": "ENABLE",
+   "offset": 32828,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 3,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "temp_water",
+   "enable_val": [
+    {
+     "value": 0
+    },
+    {
+     "value": 1
+    },
+    {
+     "value": 2
+    }
+   ]
+  },
+  {
+   "reg_key": "temp_water_get",
+   "reg_name_app": "Water temperature",
+   "reg_type": "GET",
+   "offset": 3,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 255,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "temp_water"
+  },
+  {
+   "reg_key": "temp_water_set",
+   "reg_name_app": "Water setpoint",
+   "reg_type": "SET",
+   "offset": 32896,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 55,
+   "set_max": 80,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "temp_water"
+  },
+  {
+   "reg_key": "temp_water_puffer_enable",
+   "reg_name_app": "temp_water_puffer_enable",
+   "reg_type": "ENABLE",
+   "offset": 32828,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 3,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "temp_water_puffer",
+   "enable_val": [
+    {
+     "value": 3
+    }
+   ]
+  },
+  {
+   "reg_key": "temp_water_puffer_get",
+   "reg_name_app": "Buffer temperature",
+   "reg_type": "GET",
+   "offset": 74,
+   "mask": 255,
+   "formula": "#/2",
+   "formula_inverse": "#*2",
+   "set_min": 0,
+   "set_max": 255,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "temp_water_puffer"
+  },
+  {
+   "reg_key": "temp_water_puffer_set",
+   "reg_name_app": "Buffer setpoint",
+   "reg_type": "SET",
+   "offset": 32899,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 40,
+   "set_max": 75,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "temp_water_puffer"
+  },
+  {
+   "reg_key": "temp_air_get",
+   "reg_name_app": "Room temperature",
+   "reg_type": "GET",
+   "offset": 1,
+   "mask": 65535,
+   "formula": "IF(#>32767,(#-65536)/10,#/10)",
+   "formula_inverse": "IF(#<0,#*10+65536,#*10)",
+   "set_min": -200,
+   "set_max": 1000,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "temp_air"
+  },
+  {
+   "reg_key": "temp_air_set",
+   "reg_name_app": "Room setpoint",
+   "reg_type": "SET",
+   "offset": 32893,
+   "mask": 255,
+   "formula": "#/2",
+   "formula_inverse": "#*2",
+   "set_min": 10,
+   "set_max": 30,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 0.5,
+   "eeprom": true,
+   "reg_key_group": "temp_air"
+  },
+  {
+   "reg_key": "temp_gas_flue_get",
+   "reg_name_app": "Flue gas temperature",
+   "reg_type": "GET",
+   "offset": 90,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1000,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "temp_gas_flue"
+  },
+  {
+   "reg_key": "ris_pellet_ris_get",
+   "reg_name_app": "Pellet reserve",
+   "reg_type": "GET",
+   "offset": 64,
+   "mask": 1,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "ris_pellet_ris"
+  },
+  {
+   "reg_key": "giri_estrattore_get",
+   "reg_name_app": "Extractor speed",
+   "reg_type": "GET",
+   "offset": 35,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 3000,
+   "format_string": "{0} rpm",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "giri_estrattore"
+  },
+  {
+   "reg_key": "pascal_get",
+   "reg_name_app": "Pressure",
+   "reg_type": "GET",
+   "offset": 36,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 500,
+   "format_string": "{0} Pa",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": false,
+   "reg_key_group": "pascal",
+   "is_temperature": false
+  },
+  {
+   "reg_key": "ore_lavoro_tot_get",
+   "reg_name_app": "Working hours total",
+   "reg_type": "GET",
+   "offset": 33002,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 65535,
+   "format_string": "{0} h",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "ore_lavoro_tot"
+  },
+  {
+   "reg_key": "ore_service_get",
+   "reg_name_app": "Hours to service",
+   "reg_type": "GET",
+   "offset": 33006,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 65535,
+   "format_string": "{0} h",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "ore_service"
+  },
+  {
+   "reg_key": "calendar_day_week_set",
+   "reg_name_app": "Weekday",
+   "reg_type": "SET",
+   "offset": 33016,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 1,
+   "set_max": 7,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "calendar_day_week"
+  },
+  {
+   "reg_key": "clock_hour_set",
+   "reg_name_app": "Hour",
+   "reg_type": "SET",
+   "offset": 33017,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 23,
+   "format_string": "{0}",
+   "is_hex": true,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "clock_hour"
+  },
+  {
+   "reg_key": "clock_minute_set",
+   "reg_name_app": "Minute",
+   "reg_type": "SET",
+   "offset": 33018,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 59,
+   "format_string": "{0}",
+   "is_hex": true,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "clock_minute"
+  },
+  {
+   "reg_key": "calendar_day_set",
+   "reg_name_app": "Day",
+   "reg_type": "SET",
+   "offset": 33019,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 1,
+   "set_max": 31,
+   "format_string": "{0}",
+   "is_hex": true,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "calendar_day"
+  },
+  {
+   "reg_key": "calendar_month_set",
+   "reg_name_app": "Month",
+   "reg_type": "SET",
+   "offset": 33020,
+   "mask": 65535,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 1,
+   "set_max": 12,
+   "format_string": "{0}",
+   "is_hex": true,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "calendar_month"
+  },
+  {
+   "reg_key": "calendar_year_set",
+   "reg_name_app": "Year",
+   "reg_type": "SET",
+   "offset": 33021,
+   "mask": 65535,
+   "formula": "#+2000",
+   "formula_inverse": "#-2000",
+   "set_min": 15,
+   "set_max": 50,
+   "format_string": "{0}",
+   "is_hex": true,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "calendar_year"
+  },
+  {
+   "reg_key": "chrono_general_enable_set",
+   "reg_name_app": "Chrono enable",
+   "reg_type": "SET",
+   "offset": 32844,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_general_enable"
+  },
+  {
+   "reg_key": "chrono_week_enable_set",
+   "reg_name_app": "Chrono week enable",
+   "reg_type": "SET",
+   "offset": 32848,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_week_enable"
+  },
+  {
+   "reg_key": "chrono_p1_start_set",
+   "reg_name_app": "Chrono P1 start",
+   "reg_type": "SET",
+   "offset": 32849,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 144,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_start"
+  },
+  {
+   "reg_key": "chrono_p1_stop_set",
+   "reg_name_app": "Chrono P1 stop",
+   "reg_type": "SET",
+   "offset": 32850,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 144,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_stop"
+  },
+  {
+   "reg_key": "chrono_p1_day_monday_set",
+   "reg_name_app": "Chrono P1 monday",
+   "reg_type": "SET",
+   "offset": 32851,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_day_monday"
+  },
+  {
+   "reg_key": "chrono_p1_day_tuesday_set",
+   "reg_name_app": "Chrono P1 tuesday",
+   "reg_type": "SET",
+   "offset": 32852,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_day_tuesday"
+  },
+  {
+   "reg_key": "chrono_p1_day_wednesday_set",
+   "reg_name_app": "Chrono P1 wednesday",
+   "reg_type": "SET",
+   "offset": 32853,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_day_wednesday"
+  },
+  {
+   "reg_key": "chrono_p1_day_thursday_set",
+   "reg_name_app": "Chrono P1 thursday",
+   "reg_type": "SET",
+   "offset": 32854,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_day_thursday"
+  },
+  {
+   "reg_key": "chrono_p1_day_friday_set",
+   "reg_name_app": "Chrono P1 friday",
+   "reg_type": "SET",
+   "offset": 32855,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_day_friday"
+  },
+  {
+   "reg_key": "chrono_p1_day_saturday_set",
+   "reg_name_app": "Chrono P1 saturday",
+   "reg_type": "SET",
+   "offset": 32856,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_day_saturday"
+  },
+  {
+   "reg_key": "chrono_p1_day_sunday_set",
+   "reg_name_app": "Chrono P1 sunday",
+   "reg_type": "SET",
+   "offset": 32857,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p1_day_sunday"
+  },
+  {
+   "reg_key": "chrono_p2_start_set",
+   "reg_name_app": "Chrono P2 start",
+   "reg_type": "SET",
+   "offset": 32858,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 144,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_start"
+  },
+  {
+   "reg_key": "chrono_p2_stop_set",
+   "reg_name_app": "Chrono P2 stop",
+   "reg_type": "SET",
+   "offset": 32859,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 144,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_stop"
+  },
+  {
+   "reg_key": "chrono_p2_day_monday_set",
+   "reg_name_app": "Chrono P2 monday",
+   "reg_type": "SET",
+   "offset": 32860,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_day_monday"
+  },
+  {
+   "reg_key": "chrono_p2_day_tuesday_set",
+   "reg_name_app": "Chrono P2 tuesday",
+   "reg_type": "SET",
+   "offset": 32861,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_day_tuesday"
+  },
+  {
+   "reg_key": "chrono_p2_day_wednesday_set",
+   "reg_name_app": "Chrono P2 wednesday",
+   "reg_type": "SET",
+   "offset": 32862,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_day_wednesday"
+  },
+  {
+   "reg_key": "chrono_p2_day_thursday_set",
+   "reg_name_app": "Chrono P2 thursday",
+   "reg_type": "SET",
+   "offset": 32863,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_day_thursday"
+  },
+  {
+   "reg_key": "chrono_p2_day_friday_set",
+   "reg_name_app": "Chrono P2 friday",
+   "reg_type": "SET",
+   "offset": 32864,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_day_friday"
+  },
+  {
+   "reg_key": "chrono_p2_day_saturday_set",
+   "reg_name_app": "Chrono P2 saturday",
+   "reg_type": "SET",
+   "offset": 32865,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_day_saturday"
+  },
+  {
+   "reg_key": "chrono_p2_day_sunday_set",
+   "reg_name_app": "Chrono P2 sunday",
+   "reg_type": "SET",
+   "offset": 32866,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "chrono_p2_day_sunday"
+  },
+  {
+   "reg_key": "coclea_load_set",
+   "reg_name_app": "Auger load correction",
+   "reg_type": "SET",
+   "offset": 32900,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 50,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "coclea_load"
+  },
+  {
+   "reg_key": "probe_correct_set",
+   "reg_name_app": "Probe correction",
+   "reg_type": "SET",
+   "offset": 32901,
+   "mask": 255,
+   "formula": "IF(#>127,#-256,#)",
+   "formula_inverse": "IF(#<0,#+256,#)",
+   "set_min": -5,
+   "set_max": 5,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "probe_correct",
+   "is_temperature": false
+  },
+  {
+   "reg_key": "cicalino_set",
+   "reg_name_app": "Buzzer",
+   "reg_type": "SET",
+   "offset": 32902,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "cicalino",
+   "enc_val": [
+    {
+     "lang": "ENG",
+     "value": 0,
+     "description": "OFF"
+    },
+    {
+     "lang": "GER",
+     "value": 0,
+     "description": "AUS"
+    },
+    {
+     "lang": "ENG",
+     "value": 1,
+     "description": "ON"
+    },
+    {
+     "lang": "GER",
+     "value": 1,
+     "description": "EIN"
+    }
+   ]
+  },
+  {
+   "reg_key": "temp_pump_start_set",
+   "reg_name_app": "Pump start temperature",
+   "reg_type": "SET",
+   "offset": 32903,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 40,
+   "set_max": 70,
+   "format_string": "{0} °C",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "temp_pump_start"
+  }
+ ]
+}

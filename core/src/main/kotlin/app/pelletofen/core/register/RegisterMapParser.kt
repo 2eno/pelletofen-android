@@ -1,0 +1,98 @@
+package app.pelletofen.core.register
+
+import java.math.BigDecimal
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+
+class RegisterMapException(message: String) : Exception(message)
+
+/** Parses the `registers` arrays of the cloud register map (unknown fields are ignored). */
+object RegisterMapParser {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Selects the map with `id == idRegistersMap` from a `deviceGetRegistersMap` response and
+     * returns its `registers` array. If the id is missing and there is only one map, that one is used.
+     */
+    fun selectRegisters(response: JsonObject, idRegistersMap: String?): JsonArray {
+        val maps = (response["device_registers_map"] as? JsonObject)?.get("registers_map") as? JsonArray
+            ?: throw RegisterMapException("response contains no registers_map")
+        val selected = maps.map { it.jsonObject }.firstOrNull { it["id"].asText() == idRegistersMap }
+            ?: maps.singleOrNull()?.jsonObject
+            ?: throw RegisterMapException("register map $idRegistersMap missing from the response")
+        return selected["registers"] as? JsonArray ?: throw RegisterMapException("register map has no registers")
+    }
+
+    fun parse(registers: JsonArray): RegisterMap {
+        val defs = registers.mapNotNull { (it as? JsonObject)?.let(::parseRegister) }
+        if (defs.isEmpty()) throw RegisterMapException("register map is empty")
+        return RegisterMap(defs)
+    }
+
+    fun parse(registersJson: String): RegisterMap = parse(json.parseToJsonElement(registersJson).jsonArray)
+
+    fun parseRegister(o: JsonObject): RegisterDef? {
+        val key = o["reg_key"].asText()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        val offset = o["offset"].asDecimal()?.toInt() ?: return null
+        return RegisterDef(
+            key = key,
+            offset = offset,
+            mask = o["mask"].asDecimal()?.toLong() ?: 0xFFFF,
+            formula = o["formula"].asText()?.takeIf { it.isNotBlank() } ?: "#",
+            formulaInverse = o["formula_inverse"].asText()?.takeIf { it.isNotBlank() } ?: "#",
+            type = o["reg_type"].asText()?.uppercase(),
+            name = (o["reg_name_app"].asText() ?: o["reg_name"].asText())?.takeIf { it.isNotBlank() },
+            group = o["reg_key_group"].asText(),
+            setMin = o["set_min"].asDecimal(),
+            setMax = o["set_max"].asDecimal(),
+            step = o["step"].asDecimal()?.takeIf { it.signum() > 0 },
+            formatString = o["format_string"].asText(),
+            isHex = o["is_hex"].asBool() ?: false,
+            encVal = (o["enc_val"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val obj = e as? JsonObject ?: return@mapNotNull null
+                val lang = obj["lang"].asText() ?: return@mapNotNull null
+                val value = obj["value"].asDecimal() ?: return@mapNotNull null
+                EncodedValue(lang.uppercase(), value, obj["description"].asText() ?: value.toPlainString())
+            },
+            enableVal = (o["enable_val"] as? JsonArray)?.mapNotNull { e ->
+                when (e) {
+                    is JsonObject -> e["value"].asDecimal()
+                    else -> e.asDecimal()
+                }
+            },
+            eepromFlag = o["eeprom"].asBool(),
+            readonly = o["readonly"].asBool(),
+            isTemperatureFlag = o["is_temperature"].asBool(),
+        )
+    }
+
+    private fun JsonElement?.asText(): String? = when (this) {
+        null, JsonNull -> null
+        is JsonPrimitive -> contentOrNull
+        else -> null
+    }
+
+    private fun JsonElement?.asDecimal(): BigDecimal? {
+        val text = asText()?.trim() ?: return null
+        return text.toBigDecimalOrNull()
+    }
+
+    private fun JsonElement?.asBool(): Boolean? = when (this) {
+        is JsonPrimitive -> booleanOrNull ?: contentOrNull?.let {
+            when (it.trim().lowercase()) {
+                "1", "true", "yes" -> true
+                "0", "false", "no" -> false
+                else -> null
+            }
+        }
+        else -> null
+    }
+}

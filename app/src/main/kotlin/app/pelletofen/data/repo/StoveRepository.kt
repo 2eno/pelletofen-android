@@ -1,0 +1,337 @@
+package app.pelletofen.data.repo
+
+import app.pelletofen.core.backend.StoveDevice
+import app.pelletofen.core.backend.StoveException
+import app.pelletofen.core.command.CommandPlanner
+import app.pelletofen.core.command.CommandRejected
+import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.register.RegisterMap
+import app.pelletofen.core.register.RegisterMapParser
+import app.pelletofen.core.register.StoveReading
+import app.pelletofen.core.safety.EepromBudget
+import app.pelletofen.core.stove.StoveView
+import app.pelletofen.data.db.AppDatabase
+import app.pelletofen.data.db.DeviceEntity
+import app.pelletofen.data.db.EepromWriteEntity
+import app.pelletofen.data.db.LastReadingEntity
+import app.pelletofen.data.db.RegisterMapEntity
+import app.pelletofen.data.settings.SettingsRepository
+import app.pelletofen.di.ApplicationScope
+import app.pelletofen.util.DebugLog
+import java.io.IOException
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+
+/**
+ * Single source of truth for stoves, readings and commands.
+ *
+ * All backend calls are serialized by one mutex, and concurrent refresh requests for the same
+ * stove share one read (no double polling). Every write goes through [CommandPlanner], so only
+ * writable registers within set_min..set_max are ever sent.
+ */
+@Singleton
+class StoveRepository @Inject constructor(
+    private val backends: BackendProvider,
+    private val settings: SettingsRepository,
+    private val db: AppDatabase,
+    private val clock: Clock,
+    @ApplicationScope private val scope: CoroutineScope,
+    private val listeners: Set<@JvmSuppressWildcards ReadingListener>,
+    private val log: DebugLog,
+) {
+    private val _state = MutableStateFlow(StoveUiState())
+    val state: StoveUiState get() = _state.value
+    val uiState: StateFlow<StoveUiState> = _state.asStateFlow()
+
+    private val backendMutex = Mutex()
+    private val inFlight = HashMap<String, Deferred<StoveView>>()
+    private val maps = HashMap<String, RegisterMap>()
+    private val views = HashMap<String, StoveView>()
+    private val commandIds = AtomicLong()
+    private var confirmJob: Job? = null
+    private val json = Json
+
+    init {
+        scope.launch {
+            settings.settings.map { it.demoMode to it.language }.distinctUntilChanged().collect { (_, language) ->
+                _state.update { it.copy(language = language) }
+                reloadLocal()
+            }
+        }
+    }
+
+    /** Loads devices, register maps and last readings from the local database. */
+    suspend fun reloadLocal() {
+        val s = settings.current()
+        val session = backends.session()
+        val devices = db.devices().all(demo = s.demoMode).map { it.toDevice() }
+        val selected = devices.firstOrNull { it.key == s.selectedDeviceKey } ?: devices.firstOrNull()
+        _state.update {
+            it.copy(session = session, devices = devices, selectedKey = selected?.key, error = null, command = null)
+        }
+        selected?.let { restoreCached(it) }
+        if (devices.isEmpty() && session != Session.LoggedOut) {
+            scope.launch { runCatching { loadDevices() } }
+        }
+    }
+
+    private suspend fun restoreCached(device: StoveDevice) {
+        val map = cachedMap(device) ?: run {
+            publish(device.key)
+            return
+        }
+        val last = db.cache().lastReading(device.key)
+        if (last != null && views[device.key] == null) {
+            val raw: Map<Int, Long> = runCatching { json.decodeFromString<Map<Int, Long>>(last.rawJson) }.getOrDefault(emptyMap())
+            views[device.key] = StoveView(StoveReading(map, raw, Instant.ofEpochMilli(last.timestamp)), state.language)
+        }
+        publish(device.key)
+    }
+
+    private suspend fun cachedMap(device: StoveDevice): RegisterMap? {
+        maps[device.key]?.let { return it }
+        val entity = db.cache().registerMap(device.key) ?: return null
+        return runCatching { RegisterMapParser.parse(entity.json) }.getOrNull()?.also { maps[device.key] = it }
+    }
+
+    private fun publish(deviceKey: String) {
+        if (state.selectedKey != deviceKey) return
+        val view = views[deviceKey]
+        _state.update {
+            it.copy(
+                map = maps[deviceKey],
+                reading = view?.reading,
+                view = view?.let { v -> StoveView(v.reading, it.language) },
+                lastSuccess = view?.reading?.timestamp,
+            )
+        }
+    }
+
+    suspend fun selectDevice(key: String) {
+        settings.update { it.copy(selectedDeviceKey = key) }
+        _state.update { it.copy(selectedKey = key, error = null, command = null, map = null, reading = null, view = null) }
+        state.selected?.let { restoreCached(it) }
+        scope.launch { runCatching { refresh(key) } }
+    }
+
+    /** Fetches the device list from the backend and stores it. */
+    suspend fun loadDevices(): List<StoveDevice> {
+        _state.update { it.copy(loadingDevices = true) }
+        try {
+            val demo = settings.current().demoMode
+            val devices = backendMutex.withLock { backends.backend().devices() }
+            db.devices().replace(demo, devices.mapIndexed { i, d -> DeviceEntity.of(d, demo, i) })
+            val current = state.selectedKey ?: settings.current().selectedDeviceKey
+            val selected = devices.firstOrNull { it.key == current } ?: devices.firstOrNull()
+            _state.update { it.copy(devices = devices, selectedKey = selected?.key, session = backends.session()) }
+            selected?.let {
+                settings.update { s -> s.copy(selectedDeviceKey = it.key) }
+                restoreCached(it)
+            }
+            log.i("devices loaded: ${devices.size}")
+            return devices
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e) }
+            log.w("device list failed: ${e.message}")
+            throw e
+        } finally {
+            _state.update { it.copy(loadingDevices = false) }
+        }
+    }
+
+    fun device(key: String): StoveDevice? = state.devices.firstOrNull { it.key == key }
+
+    suspend fun deviceOrLoad(key: String): StoveDevice? = device(key) ?: db.devices().everything().firstOrNull { it.key == key }?.toDevice()
+
+    /** Register map of a device: memory, local cache, then cloud. */
+    suspend fun registerMap(device: StoveDevice, forceReload: Boolean = false): RegisterMap {
+        if (!forceReload) cachedMap(device)?.let { return it }
+        val loaded = backendMutex.withLock { backends.backend().registerMap(device) }
+        db.cache().saveRegisterMap(RegisterMapEntity(device.key, loaded.idRegistersMap, loaded.registersJson, clock.millis()))
+        maps[device.key] = loaded.map
+        views.remove(device.key)
+        log.i("register map loaded for ${device.name}: ${loaded.map.size} registers")
+        publish(device.key)
+        return loaded.map
+    }
+
+    /** Reads the stove. Concurrent calls for the same stove share one request. */
+    suspend fun refresh(deviceKey: String? = state.selectedKey): StoveView {
+        val key = deviceKey ?: throw StoveException.NotLoggedIn()
+        val deferred = synchronized(inFlight) {
+            inFlight[key]?.takeIf { it.isActive } ?: scope.async { doRefresh(key) }.also { inFlight[key] = it }
+        }
+        return deferred.await()
+    }
+
+    /** Last view of a device if it is not older than [maxAge], otherwise a fresh read. */
+    suspend fun freshView(deviceKey: String, maxAge: Duration): StoveView {
+        val v = views[deviceKey]
+        if (v != null && Duration.between(v.reading.timestamp, clock.instant()) <= maxAge) return v
+        return refresh(deviceKey)
+    }
+
+    fun lastView(deviceKey: String): StoveView? = views[deviceKey]
+
+    private suspend fun doRefresh(key: String): StoveView {
+        val device = deviceOrLoad(key) ?: throw StoveException.Protocol("unknown device $key")
+        if (state.selectedKey == key) _state.update { it.copy(refreshing = true) }
+        try {
+            val map = registerMap(device)
+            val raw = backendMutex.withLock { backends.backend().readBuffer(device) }
+            val now = clock.instant()
+            val view = StoveView(StoveReading(map, raw, now), settings.current().language)
+            views[key] = view
+            db.cache().saveLastReading(LastReadingEntity(key, json.encodeToString(raw), now.toEpochMilli()))
+            if (state.selectedKey == key) _state.update { it.copy(error = null) }
+            publish(key)
+            listeners.forEach { l -> runCatching { l.onReading(device, view) }.onFailure { log.w("listener: ${it.message}") } }
+            return view
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val error = mapError(e)
+            log.w("read ${device.name} failed: ${error.message}")
+            if (state.selectedKey == key) _state.update { it.copy(error = error) }
+            listeners.forEach { l -> runCatching { l.onReadFailed(device, error) } }
+            throw error
+        } finally {
+            if (state.selectedKey == key) _state.update { it.copy(refreshing = false) }
+        }
+    }
+
+    /**
+     * Executes a command. The command is checked against the current state and the register map
+     * before anything is sent. UI commands return after the stove accepted the write and are
+     * confirmed in the background; with [awaitConfirmation] the call waits for the confirmation.
+     */
+    suspend fun execute(
+        command: StoveCommand,
+        source: CommandSource = CommandSource.MANUAL,
+        deviceKey: String? = state.selectedKey,
+        awaitConfirmation: Boolean = source == CommandSource.SCHEDULE,
+    ): CommandResult {
+        val key = deviceKey ?: return CommandResult.Failed(StoveException.NotLoggedIn())
+        val device = deviceOrLoad(key) ?: return CommandResult.Failed(StoveException.Protocol("unknown device"))
+        val id = commandIds.incrementAndGet()
+        val started = clock.instant()
+        fun progress(phase: CommandProgress.Phase, error: Throwable? = null, over: Boolean = false) {
+            if (source != CommandSource.SCHEDULE && state.selectedKey == key) {
+                _state.update { it.copy(command = CommandProgress(id, key, command, phase, started, error, over)) }
+            }
+        }
+        progress(CommandProgress.Phase.SENDING)
+        val view = try {
+            freshView(key, PRECHECK_MAX_AGE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            progress(CommandProgress.Phase.FAILED, e)
+            return CommandResult.Failed(e)
+        }
+        val writes = try {
+            CommandPlanner.plan(view, command)
+        } catch (e: CommandRejected) {
+            progress(CommandProgress.Phase.REJECTED, e)
+            log.w("command $command rejected: ${e.reason}")
+            return CommandResult.Rejected(e)
+        }
+        var overBudget = false
+        if (writes.any { it.eeprom }) {
+            val budget = EepromBudget(settings.current().eepromDailyLimit)
+            val history = db.log().eepromSince(key, clock.millis() - Duration.ofDays(2).toMillis()).map(Instant::ofEpochMilli)
+            if (!budget.allows(history, clock.instant(), clock.zone)) {
+                if (source == CommandSource.SCHEDULE) {
+                    val e = CommandRejected(CommandRejected.Reason.NOT_ALLOWED_IN_STATE, "EEPROM daily limit reached")
+                    return CommandResult.Rejected(e)
+                }
+                overBudget = true
+            }
+            db.log().insertEeprom(EepromWriteEntity(deviceKey = key, timestamp = clock.millis(), source = source.name))
+        }
+        log.i("write ${device.name}: ${writes.joinToString { "${it.key}=${it.value.toPlainString()} (raw ${it.raw})" }} [$source]")
+        try {
+            backendMutex.withLock { backends.backend().write(device, writes) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val error = mapError(e)
+            progress(CommandProgress.Phase.FAILED, error, overBudget)
+            log.w("write failed: ${error.message}")
+            return CommandResult.Failed(error)
+        }
+        progress(CommandProgress.Phase.ACCEPTED, over = overBudget)
+        if (!awaitConfirmation) {
+            confirmJob?.cancel()
+            confirmJob = scope.launch {
+                val result = confirm(key, command, attempts = UI_CONFIRM_ATTEMPTS, interval = UI_CONFIRM_INTERVAL)
+                progress(
+                    if (result is CommandResult.Confirmed) CommandProgress.Phase.CONFIRMED else CommandProgress.Phase.NOT_CONFIRMED,
+                    over = overBudget,
+                )
+            }
+            return CommandResult.Accepted
+        }
+        return confirm(key, command, attempts = SCHEDULE_CONFIRM_ATTEMPTS, interval = SCHEDULE_CONFIRM_INTERVAL)
+    }
+
+    /** Reads the stove every [interval] until the command shows effect. Never re-sends the command. */
+    private suspend fun confirm(key: String, command: StoveCommand, attempts: Int, interval: Duration): CommandResult {
+        var last: StoveView? = null
+        repeat(attempts) { attempt ->
+            delay(if (attempt == 0) FIRST_CONFIRM_DELAY.toMillis() else interval.toMillis())
+            val v = runCatching { refresh(key) }.getOrNull() ?: return@repeat
+            last = v
+            if (CommandPlanner.isConfirmed(command, v)) return CommandResult.Confirmed(v)
+        }
+        return CommandResult.Unconfirmed(last)
+    }
+
+    fun clearCommand() = _state.update { it.copy(command = null) }
+
+    /** Forgets cached data of the current session (logout / switching to demo). */
+    suspend fun clearSessionData() {
+        maps.clear()
+        views.clear()
+        db.cache().clearRegisterMaps()
+        db.cache().clearLastReadings()
+        _state.update { StoveUiState(language = it.language) }
+    }
+
+    private fun mapError(e: Exception): Exception = when (e) {
+        is StoveException -> e
+        is IOException -> StoveException.Network(e)
+        else -> StoveException.Protocol(e.message ?: e.javaClass.simpleName)
+    }
+
+    companion object {
+        val PRECHECK_MAX_AGE: Duration = Duration.ofSeconds(60)
+        val FIRST_CONFIRM_DELAY: Duration = Duration.ofSeconds(4)
+        val UI_CONFIRM_INTERVAL: Duration = Duration.ofSeconds(5)
+        const val UI_CONFIRM_ATTEMPTS = 18
+        val SCHEDULE_CONFIRM_INTERVAL: Duration = Duration.ofSeconds(10)
+        const val SCHEDULE_CONFIRM_ATTEMPTS = 6
+    }
+}

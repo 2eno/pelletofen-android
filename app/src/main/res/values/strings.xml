@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pelletofen</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Übersicht</string>
+    <string name="nav_schedules">Zeitpläne</string>
+    <string name="nav_stove">Ofen</string>
+    <string name="nav_history">Verlauf</string>
+    <string name="nav_settings">Einstellungen</string>
+
+    <!-- Login -->
+    <string name="login_intro">Melde dich mit den Zugangsdaten deiner bisherigen Ofen-App an. Die App nutzt dieselbe Cloud.</string>
+    <string name="login_email">E-Mail</string>
+    <string name="login_password">Passwort</string>
+    <string name="login_show_password">Passwort anzeigen</string>
+    <string name="login_hide_password">Passwort verbergen</string>
+    <string name="login_button">Anmelden</string>
+    <string name="login_demo">Demo-Modus ohne Anmeldung</string>
+    <string name="login_expert">Experten-Einstellungen</string>
+    <string name="disclaimer_short">Inoffizielle App, nicht vom Hersteller. Nutzung auf eigene Verantwortung. Die App ersetzt keine Sicherheitsfunktion des Ofens.</string>
+
+    <!-- States -->
+    <string name="state_off">Aus</string>
+    <string name="state_starting">Startet</string>
+    <string name="state_heating">Heizt</string>
+    <string name="state_idle">Bereitschaft</string>
+    <string name="state_shutting_down">Schaltet ab</string>
+    <string name="state_alarm">Alarm</string>
+    <string name="state_unknown">Unbekannt</string>
+
+    <!-- Time -->
+    <string name="time_just_now">gerade eben</string>
+    <string name="time_minutes_ago">vor %1$d Min.</string>
+    <string name="time_hours_ago">vor %1$d Std.</string>
+
+    <!-- Errors -->
+    <string name="error_network">Keine Verbindung zur Cloud. Internetverbindung prüfen.</string>
+    <string name="error_credentials">Anmeldung fehlgeschlagen: E-Mail oder Passwort falsch.</string>
+    <string name="error_not_logged_in">Nicht angemeldet.</string>
+    <string name="error_http">Cloud-Fehler (HTTP %1$d).</string>
+    <string name="error_stove_not_responding">Der Ofen hat nicht innerhalb von %1$d s geantwortet. Ist er offline?</string>
+    <string name="error_write_not_confirmed">Der Ofen hat den Befehl nicht bestätigt.</string>
+    <string name="error_protocol">Unerwartete Antwort der Cloud: %1$s</string>
+    <string name="reject_alarm">Nicht möglich: Am Ofen steht ein Alarm an.</string>
+    <string name="reject_state">Im aktuellen Betriebszustand nicht erlaubt.</string>
+    <string name="reject_range">Wert außerhalb des erlaubten Bereichs.</string>
+    <string name="reject_step">Wert passt nicht zur Schrittweite.</string>
+    <string name="reject_expert">Nur in der Expertenansicht mit Bestätigung möglich.</string>
+    <string name="reject_read_only">Dieses Register ist nur lesbar.</string>
+    <string name="reject_not_supported">Dieser Ofen unterstützt das nicht.</string>
+    <string name="reject_invalid">Ungültiger Wert: %1$s</string>
+
+    <!-- Dashboard -->
+    <string name="dash_water">Wasser</string>
+    <string name="dash_water_setpoint">Wasser-Soll</string>
+    <string name="dash_power_level">Leistungsstufe</string>
+    <string name="dash_flue">Abgas</string>
+
+    <!-- Settings -->
+    <string name="settings_base_url">Basis-URL der Cloud</string>
+    <string name="settings_base_url_invalid">Nur https-Adressen sind erlaubt.</string>
+    <string name="settings_customer_code">Customer-Code</string>
+    <string name="settings_logout">Abmelden</string>
+</resources>
