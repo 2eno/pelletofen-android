@@ -15,15 +15,12 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,7 +29,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +37,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -50,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +56,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -80,6 +73,8 @@ import app.pelletofen.core.stove.TemperatureValue
 import app.pelletofen.data.repo.CommandProgress
 import app.pelletofen.data.repo.Session
 import app.pelletofen.data.settings.TemperatureUnit
+import app.pelletofen.ui.components.CommandStatus
+import app.pelletofen.ui.components.NumberEditor
 import app.pelletofen.ui.components.StoveTopBar
 import app.pelletofen.ui.components.Times
 import app.pelletofen.ui.components.Units
@@ -87,8 +82,6 @@ import app.pelletofen.ui.components.errorText
 import app.pelletofen.ui.components.relativeTime
 import app.pelletofen.ui.components.stateColors
 import app.pelletofen.ui.components.stateLabel
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -335,47 +328,6 @@ private fun StatusCard(
     }
 }
 
-@Composable
-private fun CommandStatus(progress: CommandProgress, unit: TemperatureUnit, onDismiss: () -> Unit) {
-    val label = commandLabel(progress.command, unit)
-    val (icon, text) = when (progress.phase) {
-        CommandProgress.Phase.SENDING -> null to stringResource(R.string.cmd_sending, label)
-        CommandProgress.Phase.ACCEPTED -> null to stringResource(R.string.cmd_accepted, label)
-        CommandProgress.Phase.CONFIRMED -> Icons.Outlined.CheckCircle to stringResource(R.string.cmd_confirmed, label)
-        CommandProgress.Phase.NOT_CONFIRMED -> Icons.Outlined.WarningAmber to stringResource(R.string.cmd_not_confirmed, label)
-        CommandProgress.Phase.FAILED, CommandProgress.Phase.REJECTED ->
-            Icons.Outlined.ErrorOutline to stringResource(R.string.cmd_failed, label, progress.error?.let { errorText(it) } ?: "")
-    }
-    HorizontalDivider()
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("command_status"),
-    ) {
-        if (icon == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(icon, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        if (progress.isFinished) {
-            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_close)) }
-        }
-    }
-    if (progress.eepromOverBudget) {
-        Text(stringResource(R.string.cmd_eeprom_over_budget), style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun commandLabel(command: StoveCommand, unit: TemperatureUnit): String = when (command) {
-    StoveCommand.TurnOn -> stringResource(R.string.action_turn_on)
-    StoveCommand.TurnOff -> stringResource(R.string.action_turn_off)
-    is StoveCommand.SetClock -> stringResource(R.string.cmd_clock)
-    is StoveCommand.SetValue -> when {
-        command.key.startsWith("temp_") -> stringResource(R.string.cmd_setpoint, Units.temperature(command.value, unit))
-        command.key == StoveKeys.POWER_SET || command.key == StoveKeys.POWER_WOOD_SET ->
-            stringResource(R.string.cmd_power, command.value.stripTrailingZeros().toPlainString())
-        else -> "${command.key} = ${command.value.stripTrailingZeros().toPlainString()}"
-    }
-}
-
 /** Current temperature and setpoint with −/+ and slider; the setpoint is sent only on "Übernehmen" (EEPROM). */
 @Composable
 private fun TemperatureCard(
@@ -405,69 +357,10 @@ private fun TemperatureCard(
 
 @Composable
 private fun SetpointEditor(setpoint: TemperatureValue, unit: TemperatureUnit, command: CommandProgress?, actions: DashboardActions, tag: String) {
-    val def: RegisterDef = setpoint.def
-    val min = def.setMin ?: return
-    val max = def.setMax ?: return
-    val step = def.step ?: BigDecimal.ONE
     val current = setpoint.value ?: return
-    var draftText by rememberSaveable(setpoint.key, current.toPlainString()) { mutableStateOf(current.toPlainString()) }
-    val draft = BigDecimal(draftText)
     val busy = command != null && !command.isFinished
-    val changed = draft.compareTo(current) != 0
-    fun set(v: BigDecimal) {
-        draftText = v.coerceIn(min, max).toPlainString()
-    }
-    Text(
-        stringResource(R.string.dash_setpoint, Units.temperature(current, unit)),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = { set(draft - step) }, enabled = draft > min, modifier = Modifier.testTag("${tag}_minus")) {
-            Text(
-                "−",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = "minus"
-                },
-            )
-        }
-        Text(
-            Units.temperature(draft, unit),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("${tag}_draft"),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        OutlinedButton(onClick = { set(draft + step) }, enabled = draft < max, modifier = Modifier.testTag("${tag}_plus")) {
-            Text(
-                "+",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = "plus"
-                },
-            )
-        }
-    }
-    Slider(
-        value = draft.toFloat(),
-        onValueChange = { v ->
-            val snapped = (BigDecimal(v.toDouble()) - min).divide(step, 0, RoundingMode.HALF_UP) * step + min
-            set(snapped)
-        },
-        valueRange = min.toFloat()..max.toFloat(),
-        modifier = Modifier.semantics { stateDescription = Units.temperature(draft, unit) },
-    )
-    Text(
-        stringResource(R.string.dash_range, Units.temperature(min, unit), Units.temperature(max, unit)),
-        style = MaterialTheme.typography.bodySmall,
-    )
-    if (changed) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { actions.setValue(setpoint.key, draft) }, enabled = !busy, modifier = Modifier.testTag("${tag}_apply")) {
-                Text(stringResource(R.string.dash_apply, Units.temperature(draft, unit)))
-            }
-            TextButton(onClick = { draftText = current.toPlainString() }) { Text(stringResource(R.string.action_reset)) }
-        }
-    }
+    Text(stringResource(R.string.dash_setpoint, Units.temperature(current, unit)), style = MaterialTheme.typography.bodyLarge)
+    NumberEditor(setpoint.def, current, unit, busy, tag) { actions.setValue(setpoint.key, it) }
 }
 
 @Composable

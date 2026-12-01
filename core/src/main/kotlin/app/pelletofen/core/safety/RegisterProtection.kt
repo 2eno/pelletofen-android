@@ -17,7 +17,8 @@ enum class Protection {
 
 /**
  * Decides which registers may be written in normal mode. Everything that is not clearly a
- * temperature setpoint, power level, clock, timer (chrono) or the on/off register is EXPERT.
+ * temperature setpoint, power level, clock or the on/off register is EXPERT (the stove timer
+ * `chrono_*` too, until its structure is confirmed from the real register list).
  * The list is deliberately an allow list: unknown registers are never SAFE.
  */
 object RegisterProtection {
@@ -37,7 +38,9 @@ object RegisterProtection {
         return when {
             key in safePower -> Protection.SAFE
             key in clock -> Protection.SAFE
-            key.startsWith("chrono_") -> Protection.SAFE
+            // The meaning of the stove's own timer registers (e.g. time encoding of start/stop)
+            // differs between register maps and is not confirmed yet: expert only.
+            key.startsWith("chrono_") -> Protection.EXPERT
             key.startsWith("temp_") &&
                 key.endsWith("_set") &&
                 key.removePrefix("temp_").removeSuffix("_set") in safeTemperatureVariants -> Protection.SAFE

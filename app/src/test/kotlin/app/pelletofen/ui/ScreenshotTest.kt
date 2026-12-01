@@ -70,4 +70,35 @@ class ScreenshotTest {
     fun dashboardTablet() = shot("dashboard_tablet") {
         DashboardContent(DashboardUi(Fixtures.state(view = Fixtures.view(pelletsLow = true))), noop, now = Fixtures.t0.plusSeconds(300))
     }
+
+    private fun demoGraph(): Pair<app.pelletofen.TestGraph, app.pelletofen.ui.stove.StoveSettingsViewModel> {
+        val graph = app.pelletofen.TestGraph()
+        kotlinx.coroutines.runBlocking {
+            graph.session.startDemo()
+            val start = System.currentTimeMillis()
+            while (graph.repository.state.devices.isEmpty() && System.currentTimeMillis() - start < 10_000) Thread.sleep(20)
+            graph.repository.refresh()
+        }
+        return graph to app.pelletofen.ui.stove.StoveSettingsViewModel(graph.repository, graph.settings, graph.db, graph.clock, graph.context)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp-xhdpi")
+    fun stoveSettings() {
+        val (graph, vm) = demoGraph()
+        compose.setContent { PelletTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) { app.pelletofen.ui.stove.StoveSettingsScreen({}, vm) } }
+        compose.waitReal { vm.state.value.groups.isNotEmpty() }
+        compose.onRoot().captureRoboImage("screenshots/stove_settings.png")
+        graph.close()
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xhdpi")
+    fun registerBrowser() {
+        val (graph, vm) = demoGraph()
+        compose.setContent { PelletTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) { app.pelletofen.ui.stove.RegisterBrowserScreen(null, {}, vm) } }
+        compose.waitReal { vm.state.value.stove.map != null }
+        compose.onRoot().captureRoboImage("screenshots/register_browser.png")
+        graph.close()
+    }
 }

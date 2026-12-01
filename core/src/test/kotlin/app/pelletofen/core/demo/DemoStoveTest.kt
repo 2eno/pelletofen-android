@@ -78,7 +78,13 @@ class DemoStoveTest {
         assertEquals(Protection.EXPERT, RegisterProtection.classify(stove.map["coclea_load_set"]!!))
         assertEquals(Protection.EXPERT, RegisterProtection.classify(stove.map["temp_pump_start_set"]!!))
         assertEquals(Protection.SAFE, RegisterProtection.classify(stove.map["temp_water_set"]!!))
-        assertEquals(Protection.SAFE, RegisterProtection.classify(stove.map["chrono_p1_start_set"]!!))
+        assertEquals(Protection.EXPERT, RegisterProtection.classify(stove.map["chrono_p1_start_set"]!!))
+        assertEquals(Protection.SAFE, RegisterProtection.classify(stove.map["clock_hour_set"]!!))
+        assertEquals(Protection.SAFE, RegisterProtection.classify(stove.map["power_set"]!!))
+        assertEquals(Protection.SAFE, RegisterProtection.classify(stove.map["temp_air_set"]!!))
+        assertEquals(Protection.SAFE, RegisterProtection.classify(stove.map["status_managed_get"]!!))
+        assertEquals(Protection.EXPERT, RegisterProtection.classify(stove.map["probe_correct_set"]!!))
+        assertEquals(Protection.READ_ONLY, RegisterProtection.classify(stove.map["temp_water_enable"]!!))
         assertEquals(Protection.READ_ONLY, RegisterProtection.classify(stove.map["temp_water_get"]!!))
     }
 }
