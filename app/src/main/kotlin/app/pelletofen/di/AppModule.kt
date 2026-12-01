@@ -39,6 +39,9 @@ object AppModule {
     fun database(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "pelletofen.db").build()
 
     @Provides
+    fun repositoryTiming(): app.pelletofen.data.repo.RepositoryTiming = app.pelletofen.data.repo.RepositoryTiming()
+
+    @Provides
     @Singleton
     fun demoBackend(clock: Clock): DemoBackend = DemoBackend(clock)
 }
@@ -48,4 +51,20 @@ object AppModule {
 abstract class ListenerModule {
     @Multibinds
     abstract fun readingListeners(): Set<ReadingListener>
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object CloudModule {
+    @Provides
+    @Singleton
+    fun secretStore(store: app.pelletofen.data.secure.TinkSecretStore): app.pelletofen.data.secure.SecretStore = store
+
+    @Provides
+    @Singleton
+    fun cloudClientFactory(
+        secrets: app.pelletofen.data.secure.SecretStore,
+        clock: Clock,
+        log: app.pelletofen.util.DebugLog,
+    ): app.pelletofen.data.repo.CloudClientFactory = app.pelletofen.data.repo.BackendProvider.defaultFactory(secrets, clock, log)
 }

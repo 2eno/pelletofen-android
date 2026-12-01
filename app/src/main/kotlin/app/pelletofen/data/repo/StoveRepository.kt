@@ -58,6 +58,7 @@ class StoveRepository @Inject constructor(
     @ApplicationScope private val scope: CoroutineScope,
     private val listeners: Set<@JvmSuppressWildcards ReadingListener>,
     private val log: DebugLog,
+    private val timing: RepositoryTiming,
 ) {
     private val _state = MutableStateFlow(StoveUiState())
     val state: StoveUiState get() = _state.value
@@ -134,8 +135,17 @@ class StoveRepository @Inject constructor(
         scope.launch { runCatching { refresh(key) } }
     }
 
-    /** Fetches the device list from the backend and stores it. */
+    private var devicesInFlight: Deferred<List<StoveDevice>>? = null
+
+    /** Fetches the device list from the backend and stores it. Concurrent calls share one request. */
     suspend fun loadDevices(): List<StoveDevice> {
+        val deferred = synchronized(inFlight) {
+            devicesInFlight?.takeIf { it.isActive } ?: scope.async { doLoadDevices() }.also { devicesInFlight = it }
+        }
+        return deferred.await()
+    }
+
+    private suspend fun doLoadDevices(): List<StoveDevice> {
         _state.update { it.copy(loadingDevices = true) }
         try {
             val demo = settings.current().demoMode
@@ -143,7 +153,7 @@ class StoveRepository @Inject constructor(
             db.devices().replace(demo, devices.mapIndexed { i, d -> DeviceEntity.of(d, demo, i) })
             val current = state.selectedKey ?: settings.current().selectedDeviceKey
             val selected = devices.firstOrNull { it.key == current } ?: devices.firstOrNull()
-            _state.update { it.copy(devices = devices, selectedKey = selected?.key, session = backends.session()) }
+            _state.update { it.copy(devices = devices, selectedKey = selected?.key, session = backends.session(), error = null) }
             selected?.let {
                 settings.update { s -> s.copy(selectedDeviceKey = it.key) }
                 restoreCached(it)
@@ -153,9 +163,10 @@ class StoveRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(error = e) }
-            log.w("device list failed: ${e.message}")
-            throw e
+            val error = mapError(e)
+            _state.update { it.copy(error = error) }
+            log.w("device list failed: ${error.message}")
+            throw error
         } finally {
             _state.update { it.copy(loadingDevices = false) }
         }
@@ -244,7 +255,7 @@ class StoveRepository @Inject constructor(
         }
         progress(CommandProgress.Phase.SENDING)
         val view = try {
-            freshView(key, PRECHECK_MAX_AGE)
+            freshView(key, timing.precheckMaxAge)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -286,7 +297,7 @@ class StoveRepository @Inject constructor(
         if (!awaitConfirmation) {
             confirmJob?.cancel()
             confirmJob = scope.launch {
-                val result = confirm(key, command, attempts = UI_CONFIRM_ATTEMPTS, interval = UI_CONFIRM_INTERVAL)
+                val result = confirm(key, command, attempts = timing.uiConfirmAttempts, interval = timing.uiConfirmInterval)
                 progress(
                     if (result is CommandResult.Confirmed) CommandProgress.Phase.CONFIRMED else CommandProgress.Phase.NOT_CONFIRMED,
                     over = overBudget,
@@ -294,14 +305,14 @@ class StoveRepository @Inject constructor(
             }
             return CommandResult.Accepted
         }
-        return confirm(key, command, attempts = SCHEDULE_CONFIRM_ATTEMPTS, interval = SCHEDULE_CONFIRM_INTERVAL)
+        return confirm(key, command, attempts = timing.scheduleConfirmAttempts, interval = timing.scheduleConfirmInterval)
     }
 
     /** Reads the stove every [interval] until the command shows effect. Never re-sends the command. */
     private suspend fun confirm(key: String, command: StoveCommand, attempts: Int, interval: Duration): CommandResult {
         var last: StoveView? = null
         repeat(attempts) { attempt ->
-            delay(if (attempt == 0) FIRST_CONFIRM_DELAY.toMillis() else interval.toMillis())
+            delay(if (attempt == 0) timing.firstConfirmDelay.toMillis() else interval.toMillis())
             val v = runCatching { refresh(key) }.getOrNull() ?: return@repeat
             last = v
             if (CommandPlanner.isConfirmed(command, v)) return CommandResult.Confirmed(v)
@@ -325,13 +336,14 @@ class StoveRepository @Inject constructor(
         is IOException -> StoveException.Network(e)
         else -> StoveException.Protocol(e.message ?: e.javaClass.simpleName)
     }
-
-    companion object {
-        val PRECHECK_MAX_AGE: Duration = Duration.ofSeconds(60)
-        val FIRST_CONFIRM_DELAY: Duration = Duration.ofSeconds(4)
-        val UI_CONFIRM_INTERVAL: Duration = Duration.ofSeconds(5)
-        const val UI_CONFIRM_ATTEMPTS = 18
-        val SCHEDULE_CONFIRM_INTERVAL: Duration = Duration.ofSeconds(10)
-        const val SCHEDULE_CONFIRM_ATTEMPTS = 6
-    }
 }
+
+/** Waiting times of the command confirmation (shorter in tests). */
+data class RepositoryTiming(
+    val precheckMaxAge: Duration = Duration.ofSeconds(60),
+    val firstConfirmDelay: Duration = Duration.ofSeconds(4),
+    val uiConfirmInterval: Duration = Duration.ofSeconds(5),
+    val uiConfirmAttempts: Int = 18,
+    val scheduleConfirmInterval: Duration = Duration.ofSeconds(10),
+    val scheduleConfirmAttempts: Int = 6,
+)

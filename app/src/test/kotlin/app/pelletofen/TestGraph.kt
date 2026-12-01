@@ -1,0 +1,75 @@
+package app.pelletofen
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.pelletofen.cloud.AguaCloudClient
+import app.pelletofen.cloud.CloudHttp
+import app.pelletofen.core.demo.DemoBackend
+import app.pelletofen.data.db.AppDatabase
+import app.pelletofen.data.repo.BackendProvider
+import app.pelletofen.data.repo.CloudClientFactory
+import app.pelletofen.data.repo.ReadingListener
+import app.pelletofen.data.repo.RepositoryTiming
+import app.pelletofen.data.repo.SessionManager
+import app.pelletofen.data.repo.StoveRepository
+import app.pelletofen.data.secure.InMemorySecretStore
+import app.pelletofen.data.settings.SettingsRepository
+import app.pelletofen.util.DebugLog
+import java.io.File
+import java.nio.file.Files
+import java.time.Clock
+import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+
+/** Hand-wired object graph for Robolectric tests (no Hilt, no Keystore). */
+class TestGraph(
+    cloudUrl: String? = null,
+    val clock: Clock = Clock.systemDefaultZone(),
+    listeners: Set<ReadingListener> = emptySet(),
+    timing: RepositoryTiming = FAST,
+) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val context: Context = ApplicationProvider.getApplicationContext()
+    val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+    private val dir: File = Files.createTempDirectory("pelletofen").toFile()
+    val settings = SettingsRepository.forTesting(PreferenceDataStoreFactory.create(scope = scope) { File(dir, "settings.preferences_pb") })
+    val secrets = InMemorySecretStore()
+    val log = DebugLog({ db }, { settings }, clock, scope)
+    val demo = DemoBackend(clock, latencyMillis = 0)
+    val factory = CloudClientFactory { config, provider ->
+        AguaCloudClient(
+            api = AguaCloudClient.api(cloudUrl ?: config.baseUrl, CloudHttp.client(provider)),
+            config = provider,
+            sessions = secrets,
+            credentials = secrets,
+            nowMillis = clock::millis,
+            sleep = { delay(5) },
+        )
+    }
+    val backends = BackendProvider(settings, secrets, demo, factory)
+    val repository = StoveRepository(backends, settings, db, clock, scope, listeners, log, timing)
+    val session = SessionManager(settings, repository, backends, secrets, log)
+
+    fun close() {
+        scope.cancel()
+        db.close()
+        dir.deleteRecursively()
+    }
+
+    companion object {
+        val FAST = RepositoryTiming(
+            precheckMaxAge = Duration.ofSeconds(60),
+            firstConfirmDelay = Duration.ofMillis(20),
+            uiConfirmInterval = Duration.ofMillis(20),
+            uiConfirmAttempts = 5,
+            scheduleConfirmInterval = Duration.ofMillis(20),
+            scheduleConfirmAttempts = 5,
+        )
+    }
+}

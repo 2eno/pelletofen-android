@@ -1,6 +1,9 @@
 package app.pelletofen.data.repo
 
+import app.pelletofen.cloud.Credentials
+import app.pelletofen.data.secure.SecretStore
 import app.pelletofen.data.settings.SettingsRepository
+import app.pelletofen.util.DebugLog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -9,23 +12,34 @@ import javax.inject.Singleton
 class SessionManager @Inject constructor(
     private val settings: SettingsRepository,
     private val repository: StoveRepository,
+    private val backends: BackendProvider,
+    private val secrets: SecretStore,
+    private val log: DebugLog,
 ) {
     suspend fun startDemo() {
         repository.clearSessionData()
         settings.update { it.copy(demoMode = true, selectedDeviceKey = null) }
         repository.reloadLocal()
-        repository.loadDevices()
     }
 
-    /** Cloud login, see milestone 2. */
+    /** Signs up the app (once per installation) and logs in. Credentials are stored encrypted. */
     suspend fun login(email: String, password: String) {
-        require(email.isNotBlank() && password.isNotBlank())
-        throw UnsupportedOperationException("cloud login follows in milestone 2")
+        settings.update { it.copy(demoMode = false) }
+        backends.cloudClient().login(email, password)
+        secrets.saveCredentials(Credentials(email, password))
+        log.i("login successful")
+        repository.clearSessionData()
+        settings.update { it.copy(selectedDeviceKey = null) }
+        repository.reloadLocal()
     }
 
-    suspend fun leaveDemo() {
+    suspend fun logout() {
+        secrets.clear()
         repository.clearSessionData()
         settings.update { it.copy(demoMode = false, selectedDeviceKey = null) }
         repository.reloadLocal()
+        log.i("logged out")
     }
+
+    suspend fun leaveDemo() = logout()
 }

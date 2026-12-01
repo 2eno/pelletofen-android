@@ -1,0 +1,53 @@
+{
+  "device_registers_map": {
+    "registers_map": [
+      {
+        "id": 77,
+        "registers": [
+          {"reg_key": "OTHER_GET", "offset": 1, "mask": 65535, "formula": "#", "formula_inverse": "#", "set_min": 0, "set_max": 255}
+        ]
+      },
+      {
+        "id": 99,
+        "registers": [
+          {"reg_key": "STATUS_GET", "reg_type": "GET", "offset": 33, "mask": 65535, "formula": "#", "formula_inverse": "#",
+           "set_min": 0, "set_max": 255, "format_string": "{0}", "is_hex": false, "unknown_field": {"nested": true},
+           "enc_val": [
+             {"lang": "ENG", "value": 0, "description": "OFF"},
+             {"lang": "ENG", "value": 4, "description": "WORK"},
+             {"lang": "ENG", "value": 8, "description": "ALARM"},
+             {"lang": "GER", "value": 0, "description": "AUS"},
+             {"lang": "GER", "value": 4, "description": "BETRIEB"}
+           ]},
+          {"reg_key": "status_managed_get", "reg_type": "GET", "offset": 232, "mask": 65535, "formula": "#", "formula_inverse": "#",
+           "set_min": 0, "set_max": 255,
+           "enc_val": [{"lang": "ENG", "value": 85, "description": "ON"}, {"lang": "ENG", "value": 170, "description": "OFF"}]},
+          {"reg_key": "status_managed_on_enable", "reg_type": "ENABLE", "offset": 33, "mask": 65535, "formula": "#", "formula_inverse": "#",
+           "set_min": 0, "set_max": 65535, "enable_val": [{"value": 0}]},
+          {"reg_key": "status_managed_off_enable", "reg_type": "ENABLE", "offset": 33, "mask": 65535, "formula": "#", "formula_inverse": "#",
+           "set_min": 0, "set_max": 65535, "enable_val": [{"value": 1}, {"value": 2}, {"value": 3}, {"value": 4}, {"value": 5}, {"value": 7}]},
+          {"reg_key": "alarms_get", "reg_type": "GET", "offset": 51, "mask": 65535, "formula": "#", "formula_inverse": "#", "set_min": 0, "set_max": 255,
+           "enc_val": [{"lang": "ENG", "value": 2, "description": "AL 02 NO IGNITION"}]},
+          {"reg_key": "alarms_enable", "reg_type": "ENABLE", "offset": 33, "mask": 65535, "formula": "#", "formula_inverse": "#",
+           "set_min": 0, "set_max": 255, "enable_val": [{"value": 8}, {"value": 9}]},
+          {"reg_key": "temp_water_enable", "reg_type": "ENABLE", "offset": 32828, "mask": 255, "formula": "#", "formula_inverse": "#",
+           "set_min": 0, "set_max": 3, "enable_val": [{"value": 0}, {"value": 1}, {"value": 2}]},
+          {"reg_key": "temp_water_get", "reg_type": "GET", "offset": 3, "mask": 255, "formula": "#", "formula_inverse": "#", "set_min": 0, "set_max": 255},
+          {"reg_key": "temp_water_set", "reg_type": "SET", "offset": 32896, "mask": 255, "formula": "#", "formula_inverse": "#",
+           "set_min": "55", "set_max": "80", "step": 1, "eeprom": true, "format_string": "{0} °C"},
+          {"reg_key": "temp_water_puffer_enable", "reg_type": "ENABLE", "offset": 32828, "mask": 255, "formula": "#", "formula_inverse": "#",
+           "set_min": 0, "set_max": 3, "enable_val": [{"value": 3}]},
+          {"reg_key": "temp_water_puffer_get", "reg_type": "GET", "offset": 74, "mask": 255, "formula": "#/2", "formula_inverse": "#*2", "set_min": 0, "set_max": 255},
+          {"reg_key": "temp_water_puffer_set", "reg_type": "SET", "offset": 32899, "mask": 255, "formula": "#", "formula_inverse": "#", "set_min": 40, "set_max": 75},
+          {"reg_key": "power_set", "reg_type": "SET", "offset": 32895, "mask": 255, "formula": "#", "formula_inverse": "#", "set_min": 1, "set_max": 5},
+          {"reg_key": "temp_probe_k_get", "reg_type": "GET", "offset": 89, "mask": 65535, "formula": "#", "formula_inverse": "#", "set_min": 0, "set_max": 255},
+          {"reg_key": "clock_hour_set", "reg_type": "SET", "offset": 33017, "mask": 65535, "formula": "#", "formula_inverse": "#",
+           "set_min": 1, "set_max": 23, "is_hex": true},
+          {"reg_key": "vent_front_set", "reg_type": "SET", "offset": 32900, "mask": 255, "formula": "#", "formula_inverse": "#", "set_min": 0, "set_max": 6},
+          {"reg_key": "no_offset_get", "formula": "#"},
+          {"offset": 5, "formula": "#"}
+        ]
+      }
+    ]
+  }
+}

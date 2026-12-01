@@ -1,0 +1,270 @@
+package app.pelletofen.cloud
+
+import app.pelletofen.core.backend.StoveException
+import app.pelletofen.core.command.CommandPlanner
+import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.register.StoveReading
+import app.pelletofen.core.stove.StoveState
+import app.pelletofen.core.stove.StoveView
+import java.math.BigDecimal
+import java.time.Instant
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+class AguaCloudClientTest {
+    private val server = MockWebServer()
+    private var now = 1_800_000_000_000L
+    private val sleeps = mutableListOf<Long>()
+    private lateinit var cloud: FakeCloud
+    private val store = MemoryStore()
+    private var creds: Credentials? = null
+    private lateinit var client: AguaCloudClient
+    private val config = CloudConfig(customerCode = "015142", brandId = "1")
+
+    class MemoryStore : SessionStore {
+        var session: CloudSession? = null
+
+        override suspend fun loadSession() = session
+
+        override suspend fun saveSession(session: CloudSession) {
+            this.session = session
+        }
+    }
+
+    @Before fun setUp() {
+        cloud = FakeCloud { now / 1000 }
+        server.dispatcher = cloud
+        server.start()
+        val http = CloudHttp.client({ config })
+        client = AguaCloudClient(
+            api = AguaCloudClient.api(server.url("/").toString(), http),
+            config = { config },
+            sessions = store,
+            credentials = object : CredentialsSource {
+                override suspend fun credentials() = creds
+            },
+            nowMillis = { now },
+            sleep = { ms ->
+                sleeps += ms
+                now += ms
+            },
+        )
+    }
+
+    @After fun tearDown() = server.shutdown()
+
+    private fun login() = runBlocking<Unit> {
+        client.login(cloud.email, cloud.password)
+        creds = Credentials(cloud.email, cloud.password)
+    }
+
+    private fun device() = runBlocking { client.devices().single() }
+
+    @Test fun signupThenLoginWithRequiredHeaders() {
+        login()
+        val signup = cloud.requests.first { it.path == "/appSignup" }
+        val loginRequest = cloud.requests.first { it.path == "/userLogin" }
+        val session = store.session!!
+        for (r in listOf(signup, loginRequest)) {
+            assertEquals("POST", r.method)
+            assertEquals("application/json, text/javascript, */*; q=0.01", r.getHeader("Accept"))
+            assertEquals("file://", r.getHeader("Origin"))
+            assertEquals("1", r.getHeader("id_brand"))
+            assertEquals("015142", r.getHeader("customer_code"))
+            assertEquals("application/json", r.getHeader("Content-Type"))
+        }
+        assertEquals("true", loginRequest.getHeader("local"))
+        assertEquals(session.appId, loginRequest.getHeader("Authorization"))
+        val body = cloud.lastBody("/appSignup")
+        assertEquals("Android", body["phone_type"]!!.jsonPrimitive.content)
+        assertEquals(session.appId, body["phone_id"]!!.jsonPrimitive.content)
+        assertEquals(session.appId, body["id_app"]!!.jsonPrimitive.content)
+        assertEquals(session.appId, body["push_notification_token"]!!.jsonPrimitive.content)
+        assertEquals("false", body["push_notification_active"]!!.jsonPrimitive.content)
+        assertTrue(session.appRegistered)
+        assertEquals(cloud.validToken, session.token)
+        assertEquals(now / 1000 + 3600, session.tokenExpiresAt)
+    }
+
+    @Test fun appIdIsCreatedOnceAndReused() {
+        login()
+        val id = store.session!!.appId
+        login()
+        assertEquals(id, store.session!!.appId)
+        assertEquals(1, cloud.count("/appSignup"))
+    }
+
+    @Test fun wrongPassword() {
+        val e = runCatching { runBlocking { client.login(cloud.email, "wrong") } }.exceptionOrNull()
+        assertTrue(e is StoveException.InvalidCredentials, "got $e")
+        assertNull(store.session!!.token)
+        // next attempt registers the app again, like the reference clients
+        assertEquals(false, store.session!!.appRegistered)
+    }
+
+    @Test fun signupFailure() {
+        cloud.signupCode = 500
+        val e = runCatching { runBlocking { client.login(cloud.email, cloud.password) } }.exceptionOrNull()
+        assertTrue(e is StoveException.Http && e.code == 500)
+    }
+
+    @Test fun devicesWithInfoAndAuthHeaders() {
+        login()
+        val d = device()
+        assertEquals("DEV1", d.idDevice)
+        assertEquals("PROD1", d.idProduct)
+        assertEquals("11", d.id)
+        assertEquals("Wohnzimmer", d.name)
+        assertEquals("AABBCC", d.serial)
+        assertEquals("New York 22", d.productName)
+        assertEquals(true, d.isOnline)
+        assertEquals("99", d.idRegistersMap)
+        val list = cloud.requests.first { it.path == "/deviceList" }
+        assertEquals("false", list.getHeader("local"))
+        assertEquals(cloud.validToken, list.getHeader("Authorization"))
+        assertEquals("{}", cloud.bodies.first { it.first == "/deviceList" }.second)
+    }
+
+    @Test fun registerMapSelectedById() = runBlocking<Unit> {
+        login()
+        val map = client.registerMap(device())
+        assertNotNull(map.map["status_get"])
+        assertEquals("2018-06-03T08:59:54.043", cloud.lastBody("/deviceGetRegistersMap")["last_update"]!!.jsonPrimitive.content)
+        assertTrue(map.registersJson.contains("status_managed_get"))
+    }
+
+    @Test fun bufferReadPollsWithIncreasingWait() = runBlocking<Unit> {
+        login()
+        cloud.readWaitingPolls = 3
+        val raw = client.readBuffer(device())
+        assertEquals(4L, raw[33])
+        assertEquals(65L, raw[32896])
+        assertEquals(listOf(1000L, 2000L, 3000L, 4000L), sleeps)
+        assertEquals(4, cloud.count("/deviceJobStatus/"))
+        assertEquals("1", cloud.lastBody("/deviceGetBufferReading")["BufferId"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun stoveNotResponding() = runBlocking<Unit> {
+        login()
+        cloud.stoveResponds = false
+        val e = assertFailsWith<StoveException.StoveNotResponding> { client.readBuffer(device()) }
+        assertEquals(30, e.seconds)
+        assertTrue(sleeps.sum() <= 30_000, "waited ${sleeps.sum()} ms")
+    }
+
+    @Test fun expiredTokenIsRefreshedOn401() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val oldToken = cloud.validToken
+        cloud.revoked = true // server rejects the current token
+        val raw = client.readBuffer(d)
+        assertEquals(4L, raw[33])
+        assertEquals(1, cloud.count("/refreshToken"))
+        val refresh = cloud.requests.first { it.path == "/refreshToken" }
+        assertNull(refresh.getHeader("Authorization"))
+        assertTrue(cloud.lastBody("/refreshToken")["refresh_token"]!!.jsonPrimitive.content.startsWith("refresh-"))
+        assertTrue(oldToken != store.session!!.token)
+    }
+
+    @Test fun tokenRenewedBeforeExpiry() = runBlocking<Unit> {
+        login()
+        val d = device()
+        now += 3_590_000 // 10 s before expiry → within the 60 s margin
+        client.readBuffer(d)
+        assertEquals(1, cloud.count("/refreshToken"))
+        assertEquals(1, cloud.count("/userLogin"))
+    }
+
+    @Test fun failedRefreshLeadsToNewLogin() = runBlocking<Unit> {
+        login()
+        val d = device()
+        cloud.refreshWorks = false
+        cloud.revoked = true
+        client.readBuffer(d)
+        assertEquals(2, cloud.count("/userLogin"))
+    }
+
+    @Test fun notLoggedInWithoutCredentials() {
+        val e = runCatching { device() }.exceptionOrNull()
+        assertTrue(e is StoveException.NotLoggedIn, "got $e")
+    }
+
+    @Test fun writeIsPostedOnceAndConfirmedByCmd() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val map = client.registerMap(d).map
+        val view = StoveView(StoveReading(map, client.readBuffer(d), Instant.EPOCH))
+        val writes = CommandPlanner.plan(view, StoveCommand.SetValue("temp_water_set", BigDecimal(70))) +
+            CommandPlanner.plan(view, StoveCommand.SetValue("power_set", BigDecimal(4)))
+        client.write(d, writes)
+        assertEquals(1, cloud.count("/deviceRequestWriting"))
+        val body = cloud.lastBody("/deviceRequestWriting")
+        assertEquals("RWMSmaster", body["Protocol"]!!.jsonPrimitive.content)
+        assertEquals(listOf("8", "8"), body["BitData"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("L", "L"), body["Endianess"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("32896", "32895"), body["Items"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("255", "255"), body["Masks"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("70", "4"), body["Values"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals("DEV1", body["id_device"]!!.jsonPrimitive.content)
+        // read back
+        val after = StoveView(StoveReading(map, client.readBuffer(d), Instant.EPOCH))
+        assertEquals(0, BigDecimal(70).compareTo(after.waterSetpoint?.value))
+    }
+
+    @Test fun writeWithoutCmdIsAnError() = runBlocking<Unit> {
+        login()
+        val d = device()
+        cloud.writeAnswerHasCmd = false
+        val map = client.registerMap(d).map
+        val view = StoveView(StoveReading(map, client.readBuffer(d), Instant.EPOCH))
+        assertFailsWith<StoveException.WriteNotConfirmed> {
+            client.write(d, CommandPlanner.plan(view, StoveCommand.SetValue("power_set", BigDecimal(2))))
+        }
+        assertEquals(1, cloud.count("/deviceRequestWriting"))
+    }
+
+    @Test fun writeTimesOutAfterTenStatusPolls() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val map = client.registerMap(d).map
+        val view = StoveView(StoveReading(map, client.readBuffer(d), Instant.EPOCH))
+        assertEquals(StoveState.HEATING, view.state)
+        cloud.stoveResponds = false
+        sleeps.clear()
+        val writes = CommandPlanner.plan(view, StoveCommand.TurnOff)
+        assertFailsWith<StoveException.WriteNotConfirmed> { client.write(d, writes) }
+        assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
+        assertEquals(10, sleeps.size)
+        assertTrue(sleeps.all { it == 1000L })
+    }
+
+    @Test fun networkErrorIsMapped() = runBlocking<Unit> {
+        login()
+        server.shutdown()
+        val e = runCatching { client.devices() }.exceptionOrNull()
+        assertTrue(e is StoveException.Network, "got $e")
+    }
+
+    @Test fun jwtExpiry() {
+        assertEquals(null, Jwt.expiry("not-a-jwt"))
+        val enc = java.util.Base64.getUrlEncoder().withoutPadding()
+        val token = "x." + enc.encodeToString("""{"exp":1234567890}""".toByteArray()) + ".y"
+        assertEquals(1234567890L, Jwt.expiry(token))
+    }
+
+    @Test fun sessionToStringHasNoSecrets() {
+        val s = CloudSession(appId = "a", token = "eyJsecret", refreshToken = "r").toString()
+        assertTrue("eyJsecret" !in s && "r)" !in s)
+        assertTrue("secret" !in Credentials("a@b.c", "secret").toString())
+    }
+}

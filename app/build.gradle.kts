@@ -71,6 +71,7 @@ ksp {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":cloud"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -103,6 +104,9 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
     implementation(libs.tink.android)
+    implementation(libs.okhttp)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(testFixtures(project(":cloud")))
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit)
