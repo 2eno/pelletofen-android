@@ -57,8 +57,12 @@ class EntryEditorTest {
     private val weekend = Profile(2, "Wochenende", true)
     private var saved = 0
 
-    private fun show(draft: EntryDraft, set: ScheduleSet = ScheduleSet(listOf(workday, weekend), emptyList())): () -> EntryEditorUi {
-        var ui by mutableStateOf(EntryEditorUi(draft, "Werktag", targets, view, set, AppSettings(), loaded = true))
+    private fun show(
+        draft: EntryDraft,
+        set: ScheduleSet = ScheduleSet(listOf(workday, weekend), emptyList()),
+        settings: AppSettings = AppSettings(),
+    ): () -> EntryEditorUi {
+        var ui by mutableStateOf(EntryEditorUi(draft, "Werktag", targets, view, set, settings, loaded = true))
         compose.setContent {
             PelletTheme(dynamicColor = false) {
                 EntryEditorContent(ui, { t -> ui = ui.copy(draft = t(ui.draft)) }, { saved++ }, {}, {}, isNew = draft.id == 0L)
@@ -142,5 +146,22 @@ class EntryEditorTest {
         assertNotNull(alarm)
         assertEquals(LocalDateTime.parse("2026-11-30T06:30").atZone(zone).toInstant().toEpochMilli(), alarm.triggerAtTime)
         graph.close()
+    }
+
+    @Test fun modesNeedExpertViewAndConfirmation() {
+        show(EntryDraft(profileId = 1))
+        compose.onNodeWithTag("mode_eco_stop_set_1").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun modeIsConfirmedWhenSaving() {
+        val ui = show(EntryDraft(profileId = 1), settings = AppSettings(expertMode = true))
+        compose.onNodeWithTag("mode_eco_stop_set_1").performScrollTo().performClick()
+        assertEquals(ScheduleAction.SetMode("eco_stop_set", "1", expert = true), ui().draft.toEntry().actions.last())
+        compose.onNodeWithTag("entry_save").performScrollTo().performClick()
+        assertEquals(0, saved)
+        compose.onNodeWithText("Betriebsmodus planen?").assertIsDisplayed()
+        compose.onNodeWithText("Eco stop (eco_stop_set)").assertIsDisplayed()
+        compose.onNodeWithTag("entry_mode_confirm").performClick()
+        assertEquals(1, saved)
     }
 }

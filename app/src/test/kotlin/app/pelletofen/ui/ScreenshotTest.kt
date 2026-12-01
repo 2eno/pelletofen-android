@@ -142,7 +142,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "de-w411dp-h1400dp-xhdpi")
+    @Config(qualifiers = "de-w411dp-h2000dp-xhdpi")
     fun history() {
         val now = Fixtures.t0.plusSeconds(24 * 3600)
         val rows = (0 until 24 * 12).map { i ->
@@ -157,7 +157,10 @@ class ScreenshotTest {
                 powerLevel = if (h < 16) 4.0 else 3.0,
                 realPower = if (on) (if (h < 16) 4.0 else 3.0) else 0.0,
                 roomTemp = 20.0 + kotlin.math.sin(h / 3) * 1.5,
-                state = if (on) "HEATING" else "OFF",
+                state = if (on) (if (h < 5.7 || h in 16.0..16.2) "STARTING" else "HEATING") else (if (h in 8.0..8.3) "SHUTTING_DOWN" else "OFF"),
+                roomSetpoint = if (h < 8 || h > 16) 21.0 else 19.0,
+                statusText = if (on) "WORK" else "OFF",
+                temps = mapOf("temp_water_puffer_get" to 50.0 + (h % 5), "temp_water_puffer_set" to 60.0),
             )
         }.filter { it.timestamp.isBefore(Fixtures.t0.plusSeconds(11 * 3600)) || it.timestamp.isAfter(Fixtures.t0.plusSeconds(13 * 3600)) }
         val ui = app.pelletofen.ui.history.HistoryUi(

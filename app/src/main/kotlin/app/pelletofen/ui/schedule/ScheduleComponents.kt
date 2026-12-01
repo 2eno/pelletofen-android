@@ -61,6 +61,10 @@ fun actionLabel(action: ScheduleAction, unit: TemperatureUnit, targets: Schedule
         R.string.action_level_short,
         targets?.power?.describe(action.decimal, language) ?: action.decimal.stripTrailingZeros().toPlainString(),
     )
+    is ScheduleAction.SetMode -> {
+        val def = targets?.modes?.firstOrNull { it.key == action.key }
+        "${def?.name ?: action.key}: ${def?.describe(action.decimal, language) ?: action.value}"
+    }
 }
 
 @Composable

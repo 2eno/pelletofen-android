@@ -1289,6 +1289,82 @@
    "step": 1,
    "eeprom": true,
    "reg_key_group": "temp_pump_start"
+  },
+  {
+   "reg_key": "eco_stop_set",
+   "reg_name_app": "Eco stop",
+   "reg_type": "SET",
+   "offset": 32904,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "eco_stop",
+   "enc_val": [
+    {
+     "lang": "ENG",
+     "value": 0,
+     "description": "OFF"
+    },
+    {
+     "lang": "GER",
+     "value": 0,
+     "description": "AUS"
+    },
+    {
+     "lang": "ENG",
+     "value": 1,
+     "description": "ON"
+    },
+    {
+     "lang": "GER",
+     "value": 1,
+     "description": "EIN"
+    }
+   ]
+  },
+  {
+   "reg_key": "standby_set",
+   "reg_name_app": "Standby",
+   "reg_type": "SET",
+   "offset": 32905,
+   "mask": 255,
+   "formula": "#",
+   "formula_inverse": "#",
+   "set_min": 0,
+   "set_max": 1,
+   "format_string": "{0}",
+   "is_hex": false,
+   "step": 1,
+   "eeprom": true,
+   "reg_key_group": "standby",
+   "enc_val": [
+    {
+     "lang": "ENG",
+     "value": 0,
+     "description": "OFF"
+    },
+    {
+     "lang": "GER",
+     "value": 0,
+     "description": "AUS"
+    },
+    {
+     "lang": "ENG",
+     "value": 1,
+     "description": "ON"
+    },
+    {
+     "lang": "GER",
+     "value": 1,
+     "description": "EIN"
+    }
+   ]
   }
  ]
 }

@@ -70,8 +70,8 @@ class StoveRepository @Inject constructor(
     private val localMutex = Mutex()
     private var devicesInFlight: Deferred<List<StoveDevice>>? = null
     private val inFlight = HashMap<String, Deferred<StoveView>>()
-    private val maps = HashMap<String, RegisterMap>()
-    private val views = HashMap<String, StoveView>()
+    private val maps = java.util.concurrent.ConcurrentHashMap<String, RegisterMap>()
+    private val views = java.util.concurrent.ConcurrentHashMap<String, StoveView>()
     private val commandIds = AtomicLong()
     private var confirmJob: Job? = null
     private val json = Json

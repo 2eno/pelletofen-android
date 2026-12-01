@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -93,6 +94,8 @@ data class EntryDraft(
     val water: BigDecimal? = null,
     val level: BigDecimal? = null,
     val room: BigDecimal? = null,
+    /** Operating mode registers to set (key → value); expert registers, confirmed when saving. */
+    val modes: Map<String, BigDecimal> = emptyMap(),
     val enabled: Boolean = true,
 ) {
     fun toEntry(): ScheduleEntry = ScheduleEntry(
@@ -109,7 +112,7 @@ data class EntryDraft(
             water?.let { ScheduleAction.WaterSetpoint(it) },
             level?.let { ScheduleAction.PowerLevel(it) },
             room?.let { ScheduleAction.RoomSetpoint(it) },
-        ),
+        ) + modes.entries.sortedBy { it.key }.map { (key, value) -> ScheduleAction.SetMode(key, value, expert = true) },
         enabled = enabled,
     )
 
@@ -125,6 +128,7 @@ data class EntryDraft(
             water = e.actions.filterIsInstance<ScheduleAction.WaterSetpoint>().firstOrNull()?.decimal,
             level = e.actions.filterIsInstance<ScheduleAction.PowerLevel>().firstOrNull()?.decimal,
             room = e.actions.filterIsInstance<ScheduleAction.RoomSetpoint>().firstOrNull()?.decimal,
+            modes = e.actions.filterIsInstance<ScheduleAction.SetMode>().associate { it.key to it.decimal },
             enabled = e.enabled,
         )
     }
@@ -228,6 +232,7 @@ fun EntryEditorContent(
     val unit = ui.settings.temperatureUnit
     var pickTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmModes by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -282,8 +287,7 @@ fun EntryEditorContent(
             }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.entry_actions), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.entry_power), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.entry_power), style = MaterialTheme.typography.titleMedium)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         PowerChoice.entries.forEachIndexed { i, c ->
                             SegmentedButton(
@@ -305,6 +309,11 @@ fun EntryEditorContent(
                             )
                         }
                     }
+                }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.entry_temperatures), style = MaterialTheme.typography.titleMedium)
                     ValueAction(
                         label = stringResource(R.string.entry_water),
                         def = ui.targets?.water,
@@ -313,7 +322,6 @@ fun EntryEditorContent(
                         unit = unit,
                         tag = "water",
                     ) { v -> onUpdate { it.copy(water = v) } }
-                    LevelAction(ui, draft.level) { v -> onUpdate { it.copy(level = v) } }
                     if (ui.targets?.room != null) {
                         ValueAction(
                             label = stringResource(R.string.entry_room),
@@ -326,9 +334,32 @@ fun EntryEditorContent(
                     }
                 }
             }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.entry_mode), style = MaterialTheme.typography.titleMedium)
+                    LevelAction(ui, draft.level) { v -> onUpdate { it.copy(level = v) } }
+                    ModeActions(ui, draft.modes) { key, value ->
+                        onUpdate {
+                            it.copy(
+                                modes = if (value ==
+                                    null
+                                ) {
+                                    it.modes - key
+                                } else {
+                                    it.modes + (key to value)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             Problems(ui, unit)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onSave, enabled = ui.issues.isEmpty(), modifier = Modifier.testTag("entry_save")) {
+                Button(
+                    onClick = { if (draft.modes.isEmpty()) onSave() else confirmModes = true },
+                    enabled = ui.issues.isEmpty(),
+                    modifier = Modifier.testTag("entry_save"),
+                ) {
                     Text(stringResource(R.string.action_save))
                 }
                 TextButton(onClick = onBack) { Text(stringResource(R.string.action_cancel)) }
@@ -347,6 +378,36 @@ fun EntryEditorContent(
                 }) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = { TextButton(onClick = { pickTime = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    if (confirmModes) {
+        AlertDialog(
+            onDismissRequest = { confirmModes = false },
+            icon = { Icon(Icons.Outlined.WarningAmber, contentDescription = null) },
+            title = { Text(stringResource(R.string.entry_mode_confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    draft.modes.forEach { (key, value) ->
+                        val def = ui.targets?.modes?.firstOrNull { it.key == key }
+                        val language = ui.settings.language
+                        val old = ui.view?.reading?.value(key)?.let { def?.describe(it, language) ?: it.toPlainString() } ?: "–"
+                        val new = def?.describe(value, language) ?: value.toPlainString()
+                        Text("${def?.name ?: key} ($key)", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text(stringResource(R.string.expert_write_old, old) + "  →  " + stringResource(R.string.expert_write_new, new))
+                    }
+                    Text(stringResource(R.string.entry_mode_confirm_text), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmModes = false
+                        onSave()
+                    },
+                    modifier = Modifier.testTag("entry_mode_confirm"),
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmModes = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     if (confirmDelete) {
@@ -433,6 +494,38 @@ private fun LevelAction(ui: EntryEditorUi, value: BigDecimal?, onChange: (BigDec
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ModeActions(ui: EntryEditorUi, values: Map<String, BigDecimal>, onChange: (String, BigDecimal?) -> Unit) {
+    val modes = ui.targets?.modes.orEmpty()
+    if (modes.isEmpty()) {
+        Text(stringResource(R.string.entry_modes_none), style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val expert = ui.settings.expertMode
+    if (!expert) Text(stringResource(R.string.entry_modes_expert_hint), style = MaterialTheme.typography.bodySmall)
+    modes.forEach { def ->
+        val selected = values[def.key]
+        Text(def.name ?: def.key, style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onChange(def.key, null) },
+                label = { Text(stringResource(R.string.entry_power_none)) },
+            )
+            def.options(ui.settings.language).forEach { (value, text) ->
+                FilterChip(
+                    selected = selected?.compareTo(value) == 0,
+                    onClick = { onChange(def.key, value) },
+                    enabled = expert || selected != null,
+                    label = { Text(text) },
+                    modifier = Modifier.testTag("mode_${def.key}_${value.toPlainString()}"),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun Problems(ui: EntryEditorUi, unit: TemperatureUnit) {
     val messages = ui.issues.map { issueText(it, unit) } + ui.conflicts.map { c ->
@@ -472,5 +565,6 @@ private fun typeLabel(type: ActionType): String = stringResource(
         ActionType.WATER_SETPOINT -> R.string.entry_water
         ActionType.POWER_LEVEL -> R.string.entry_level
         ActionType.ROOM_SETPOINT -> R.string.entry_room
+        ActionType.MODE -> R.string.entry_mode
     },
 )

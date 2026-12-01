@@ -267,4 +267,32 @@ class AguaCloudClientTest {
         assertTrue("eyJsecret" !in s && "r)" !in s)
         assertTrue("secret" !in Credentials("a@b.c", "secret").toString())
     }
+
+    @Test fun signupWithEmptyOrNonJsonBodyAndStatus200() {
+        cloud.signupBody = ""
+        cloud.signupCode = 200
+        login()
+        assertTrue(store.session!!.appRegistered)
+        assertEquals(cloud.validToken, store.session!!.token)
+    }
+
+    @Test fun signupWithPlainTextBody() {
+        cloud.signupBody = "Created"
+        login()
+        assertTrue(store.session!!.appRegistered)
+    }
+
+    @Test fun serverErrorMessageIsShown() {
+        cloud.loginFailure = okhttp3.mockwebserver.MockResponse().setResponseCode(500)
+            .setHeader("Content-Type", "application/json").setBody("""{"message":"Maintenance until 10:00"}""")
+        val e = runCatching { runBlocking { client.login(cloud.email, cloud.password) } }.exceptionOrNull()
+        assertTrue(e is StoveException.Http && e.serverMessage == "Maintenance until 10:00", "got $e")
+    }
+
+    @Test fun htmlErrorPageDoesNotBreakLogin() {
+        cloud.loginFailure =
+            okhttp3.mockwebserver.MockResponse().setResponseCode(502).setHeader("Content-Type", "text/html").setBody("<html>Bad Gateway</html>")
+        val e = runCatching { runBlocking { client.login(cloud.email, cloud.password) } }.exceptionOrNull()
+        assertTrue(e is StoveException.Http && e.code == 502, "got $e")
+    }
 }

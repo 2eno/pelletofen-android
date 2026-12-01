@@ -2,8 +2,8 @@ package app.pelletofen.cloud
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -14,39 +14,39 @@ import retrofit2.http.Path
 /** Endpoints of the cloud API (same as the manufacturer app). Constant headers come from [CloudHeaders]. */
 interface AguaApi {
     @POST("appSignup")
-    suspend fun appSignup(@Body body: AppSignupRequest): Response<JsonElement>
+    suspend fun appSignup(@Body body: AppSignupRequest): Response<ResponseBody>
 
     @POST("userLogin")
-    suspend fun userLogin(@Header("local") local: String, @Header("Authorization") appId: String, @Body body: LoginRequest): Response<JsonElement>
+    suspend fun userLogin(@Header("local") local: String, @Header("Authorization") appId: String, @Body body: LoginRequest): Response<ResponseBody>
 
     @POST("refreshToken")
-    suspend fun refreshToken(@Body body: RefreshRequest): Response<JsonElement>
+    suspend fun refreshToken(@Body body: RefreshRequest): Response<ResponseBody>
 
     @POST("deviceList")
-    suspend fun deviceList(@Header("local") local: String, @Header("Authorization") token: String, @Body body: JsonObject): Response<JsonElement>
+    suspend fun deviceList(@Header("local") local: String, @Header("Authorization") token: String, @Body body: JsonObject): Response<ResponseBody>
 
     @POST("deviceGetInfo")
-    suspend fun deviceGetInfo(@Header("local") local: String, @Header("Authorization") token: String, @Body body: DeviceRequest): Response<JsonElement>
+    suspend fun deviceGetInfo(@Header("local") local: String, @Header("Authorization") token: String, @Body body: DeviceRequest): Response<ResponseBody>
 
     @POST("deviceGetRegistersMap")
     suspend fun deviceGetRegistersMap(
         @Header("local") local: String,
         @Header("Authorization") token: String,
         @Body body: RegistersMapRequest,
-    ): Response<JsonElement>
+    ): Response<ResponseBody>
 
     @POST("deviceGetBufferReading")
     suspend fun deviceGetBufferReading(
         @Header("local") local: String,
         @Header("Authorization") token: String,
         @Body body: BufferReadingRequest,
-    ): Response<JsonElement>
+    ): Response<ResponseBody>
 
     @POST("deviceRequestWriting")
-    suspend fun deviceRequestWriting(@Header("local") local: String, @Header("Authorization") token: String, @Body body: WriteRequest): Response<JsonElement>
+    suspend fun deviceRequestWriting(@Header("local") local: String, @Header("Authorization") token: String, @Body body: WriteRequest): Response<ResponseBody>
 
     @GET("deviceJobStatus/{id}")
-    suspend fun deviceJobStatus(@Header("local") local: String, @Header("Authorization") token: String, @Path("id") id: String): Response<JsonElement>
+    suspend fun deviceJobStatus(@Header("local") local: String, @Header("Authorization") token: String, @Path("id") id: String): Response<ResponseBody>
 }
 
 @Serializable

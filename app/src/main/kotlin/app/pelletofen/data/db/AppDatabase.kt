@@ -1,5 +1,6 @@
 package app.pelletofen.data.db
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -223,8 +224,9 @@ interface DebugLogDao {
         DebugLogEntity::class,
         ScheduleStateEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun devices(): DeviceDao

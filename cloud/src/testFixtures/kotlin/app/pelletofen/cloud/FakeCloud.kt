@@ -21,6 +21,8 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
     var writeAnswerHasCmd = true
     var refreshWorks = true
     var signupCode = 201
+    var signupBody = "{}"
+    var loginFailure: MockResponse? = null
     val buffer = mutableMapOf(33 to 4L, 3 to 62L, 32896 to 65L, 32828 to 1L, 32895 to 3L)
 
     val requests = CopyOnWriteArrayList<RecordedRequest>()
@@ -56,7 +58,8 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
         val path = request.path ?: ""
         bodies += path to body
         return when {
-            path == "/appSignup" -> json(signupCode, "{}")
+            path == "/appSignup" -> json(signupCode, signupBody)
+            path == "/userLogin" && loginFailure != null -> loginFailure!!
             path == "/userLogin" -> {
                 val o = Json.parseToJsonElement(body).jsonObject
                 if (o["email"]?.jsonPrimitive?.content == email && o["password"]?.jsonPrimitive?.content == password) {

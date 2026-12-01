@@ -34,7 +34,8 @@ sealed class StoveException(message: String, cause: Throwable? = null) : Excepti
     class NotLoggedIn : StoveException("not logged in")
 
     /** Unexpected HTTP status. */
-    class Http(val code: Int, val path: String) : StoveException("HTTP $code on $path")
+    class Http(val code: Int, val path: String, val serverMessage: String? = null) :
+        StoveException("HTTP $code on $path" + (serverMessage?.let { ": $it" } ?: ""))
 
     /** The stove did not answer the buffer read in time (offline, module busy). */
     class StoveNotResponding(val seconds: Int) : StoveException("stove did not respond within $seconds s")

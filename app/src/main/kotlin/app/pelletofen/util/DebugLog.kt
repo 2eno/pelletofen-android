@@ -43,6 +43,11 @@ class DebugLog @Inject constructor(
 
     fun e(message: String, t: Throwable? = null) = write("E", message + (t?.let { " (${it.javaClass.simpleName}: ${it.message})" } ?: ""))
 
+    /** The whole log as text (already redacted). */
+    suspend fun export(): String = db.get().debugLog().all().joinToString("\n") {
+        "${java.time.Instant.ofEpochMilli(it.timestamp)} ${it.level} ${it.message}"
+    }
+
     private fun write(level: String, message: String) {
         val text = Redactor.redact(message)
         scope.launch {

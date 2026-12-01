@@ -249,7 +249,6 @@
     <string name="entry_edit_title">Eintrag bearbeiten · %1$s</string>
     <string name="entry_time">Uhrzeit</string>
     <string name="entry_days">Wochentage</string>
-    <string name="entry_actions">Aktionen</string>
     <string name="entry_power">Ofen ein/aus</string>
     <string name="entry_power_none">unverändert</string>
     <string name="entry_water">Wasser-Solltemperatur</string>
@@ -361,7 +360,6 @@
     <string name="history_show_table">Tabelle</string>
     <string name="history_show_charts">Diagramme</string>
     <string name="history_empty">Noch keine Messwerte. Sie werden bei jeder Aktualisierung gespeichert (auch im Hintergrund, wenn die Überwachung eingeschaltet ist).</string>
-    <string name="history_water">Wasser</string>
     <string name="history_setpoint">Soll</string>
     <string name="history_water_title">Wassertemperatur</string>
     <string name="history_power_title">Leistung</string>
@@ -379,4 +377,24 @@
     <string name="notification_prompt_title">Benachrichtigungen erlauben?</string>
     <string name="notification_prompt_text">Die App meldet Alarme des Ofens, fehlgeschlagene Zündung, knappe Pellets, einen offline gegangenen Ofen und fehlgeschlagene Zeitplan-Aktionen. Jeder Typ ist einzeln abschaltbar.</string>
     <string name="notification_prompt_later">Später</string>
+    <string name="crash_title">Die App ist abgestürzt</string>
+    <string name="crash_text">Beim letzten Mal ist die App abgestürzt. Der Bericht enthält keine Zugangsdaten. Bitte teile ihn, damit der Fehler behoben werden kann.</string>
+    <string name="crash_share">Bericht teilen</string>
+    <string name="settings_errors_present">Es wurden Fehler in Hintergrundaufgaben aufgezeichnet.</string>
+    <string name="settings_errors_share">Fehlerberichte teilen</string>
+    <string name="login_debug">Debug-Protokoll aufzeichnen (für die Fehlersuche)</string>
+    <string name="login_debug_share">Protokoll teilen</string>
+    <string name="nav_settings_short">Optionen</string>
+    <string name="entry_temperatures">Temperaturen</string>
+    <string name="entry_mode">Modus</string>
+    <string name="entry_modes_none">Laut Registerkarte bietet dieser Ofen keine weiteren Betriebsmodi (z. B. Eco-Stop, Standby).</string>
+    <string name="entry_modes_expert_hint">Betriebsmodi wie Eco-Stop oder Standby sind keine freigegebenen Register. Sie lassen sich nur planen, wenn die Expertenansicht eingeschaltet ist (Ofen → Expertenansicht). Ist sie später aus, überspringt die App diese Aktionen.</string>
+    <string name="entry_mode_confirm_title">Betriebsmodus planen?</string>
+    <string name="entry_mode_confirm_text">Diese Register gehören nicht zu den freigegebenen Werten. Der Zeitplan schreibt sie zur geplanten Zeit ohne weitere Rückfrage, solange die Expertenansicht eingeschaltet ist. Die Grenzen der Registerkarte werden weiterhin geprüft.</string>
+    <string name="history_state_title">Betriebszustand</string>
+    <string name="history_room_title">Raumtemperatur</string>
+    <string name="history_actual">Ist</string>
+    <string name="history_col_state">Zustand</string>
+    <string name="history_col_water">Wasser Ist/Soll</string>
+    <string name="history_col_room">Raum Ist/Soll</string>
 </resources>

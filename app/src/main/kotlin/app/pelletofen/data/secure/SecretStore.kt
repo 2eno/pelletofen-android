@@ -1,6 +1,7 @@
 package app.pelletofen.data.secure
 
 import android.content.Context
+import androidx.core.content.edit
 import app.pelletofen.cloud.CloudSession
 import app.pelletofen.cloud.Credentials
 import app.pelletofen.cloud.CredentialsSource
@@ -102,14 +103,25 @@ class TinkSecretStore @Inject constructor(@ApplicationContext private val contex
 
     private val aead: Aead by lazy {
         AeadConfig.register()
-        AndroidKeysetManager.Builder()
-            .withSharedPref(context, KEYSET_NAME, KEYSET_PREFS)
-            .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-            .withMasterKeyUri(MASTER_KEY_URI)
-            .build()
-            .keysetHandle
-            .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+        try {
+            createAead()
+        } catch (e: Exception) {
+            // Keystore key lost or keyset damaged (happens on some devices): start over with a new
+            // key. The stored credentials cannot be decrypted anymore and must be entered again.
+            android.util.Log.w("Pelletofen", "secret store reset: ${e.javaClass.simpleName}")
+            context.getSharedPreferences(KEYSET_PREFS, Context.MODE_PRIVATE).edit(commit = true) { clear() }
+            file.delete()
+            createAead()
+        }
     }
+
+    private fun createAead(): Aead = AndroidKeysetManager.Builder()
+        .withSharedPref(context, KEYSET_NAME, KEYSET_PREFS)
+        .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+        .withMasterKeyUri(MASTER_KEY_URI)
+        .build()
+        .keysetHandle
+        .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
 
     override suspend fun readBytes(): ByteArray? = withContext(Dispatchers.IO) {
         if (!file.exists()) return@withContext null

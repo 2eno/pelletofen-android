@@ -166,12 +166,11 @@ fun HistoryContent(ui: HistoryUi, table: Boolean, onTable: (Boolean) -> Unit, on
     val fmt: (Double) -> String = { BigDecimal(it).setScale(1, RoundingMode.HALF_UP).toPlainNumber() }
     val blue = ChartColors.series(0)
     val orange = ChartColors.series(1)
-    val water = stringResource(R.string.history_water)
+    val actual = stringResource(R.string.history_actual)
     val setpoint = stringResource(R.string.history_setpoint)
     val flue = stringResource(R.string.dash_flue)
     val real = stringResource(R.string.history_real_power)
     val level = stringResource(R.string.dash_power_level)
-    val room = stringResource(R.string.dash_room)
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(360.dp),
@@ -206,19 +205,37 @@ fun HistoryContent(ui: HistoryUi, table: Boolean, onTable: (Boolean) -> Unit, on
             return@LazyVerticalGrid
         }
         item {
+            ChartCard(stringResource(R.string.history_state_title)) {
+                StateTimeline(ui.rows, ui.from, ui.to, zone)
+            }
+        }
+        item {
             ChartCard(stringResource(R.string.history_water_title)) {
-                val s =
-                    listOf(
-                        ChartSeries(
-                            water,
-                            blue,
-                            series({
-                                it.waterTemp
-                            }, true),
-                        ),
-                        ChartSeries(setpoint, orange, series({ it.waterSetpoint }, true), dashed = true, step = true),
-                    )
+                val s = listOf(
+                    ChartSeries(actual, blue, series({ it.waterTemp }, true)),
+                    ChartSeries(setpoint, orange, series({ it.waterSetpoint }, true), dashed = true, step = true),
+                )
                 LineChart(s, ui.from, ui.to, tUnit, zone, summary(s, tUnit, fmt), fmt)
+            }
+        }
+        if (ui.rows.any { it.roomTemp != null || it.roomSetpoint != null }) {
+            item {
+                ChartCard(stringResource(R.string.history_room_title)) {
+                    val s = listOf(
+                        ChartSeries(actual, blue, series({ it.roomTemp }, true)),
+                        ChartSeries(setpoint, orange, series({ it.roomSetpoint }, true), dashed = true, step = true),
+                    )
+                    LineChart(s, ui.from, ui.to, tUnit, zone, summary(s, tUnit, fmt), fmt)
+                }
+            }
+        }
+        item {
+            ChartCard(stringResource(R.string.history_power_title)) {
+                val s = listOf(
+                    ChartSeries(real, blue, series({ it.realPower }, false), step = true),
+                    ChartSeries(level, orange, series({ it.powerLevel }, false), dashed = true, step = true),
+                )
+                LineChart(s, ui.from, ui.to, "", zone, summary(s, "", fmt), fmt)
             }
         }
         item {
@@ -227,27 +244,24 @@ fun HistoryContent(ui: HistoryUi, table: Boolean, onTable: (Boolean) -> Unit, on
                 LineChart(s, ui.from, ui.to, tUnit, zone, summary(s, tUnit, fmt), fmt)
             }
         }
-        item {
-            ChartCard(stringResource(R.string.history_power_title)) {
-                val s =
-                    listOf(
-                        ChartSeries(
-                            real,
-                            blue,
-                            series({
-                                it.realPower
-                            }, false),
-                            step = true,
-                        ),
-                        ChartSeries(level, orange, series({ it.powerLevel }, false), dashed = true, step = true),
+        // further temperature registers (e.g. buffer, boiler), actual and set value per register pair
+        val shown = setOfNotNull(
+            ui.stove.view?.waterTemperature?.key,
+            ui.stove.view?.waterSetpoint?.key,
+            ui.stove.view?.roomTemperature?.key,
+            ui.stove.view?.roomSetpoint?.key,
+            ui.stove.view?.flueGasTemperature?.key,
+        )
+        val stems = ui.rows.flatMap { it.temps.keys }.filter { it !in shown }
+            .map { it.removeSuffix("_get").removeSuffix("_set") }.distinct().sorted()
+        stems.forEach { stem ->
+            item(key = "temps_$stem") {
+                val name = ui.stove.map?.get("${stem}_get")?.name ?: ui.stove.map?.get("${stem}_set")?.name ?: stem
+                ChartCard(name) {
+                    val s = listOfNotNull(
+                        ChartSeries(actual, blue, series({ it.temps["${stem}_get"] }, true)).takeIf { it.points.isNotEmpty() },
+                        ChartSeries(setpoint, orange, series({ it.temps["${stem}_set"] }, true), dashed = true, step = true).takeIf { it.points.isNotEmpty() },
                     )
-                LineChart(s, ui.from, ui.to, "", zone, summary(s, "", fmt), fmt)
-            }
-        }
-        if (ui.rows.any { it.roomTemp != null }) {
-            item {
-                ChartCard(room) {
-                    val s = listOf(ChartSeries(room, blue, series({ it.roomTemp }, true)))
                     LineChart(s, ui.from, ui.to, tUnit, zone, summary(s, tUnit, fmt), fmt)
                 }
             }
@@ -281,37 +295,40 @@ private fun ChartCard(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun HistoryTable(rows: List<Measurement>, unit: TemperatureUnit) {
+    val headers = listOf(
+        R.string.history_col_time,
+        R.string.history_col_state,
+        R.string.history_col_water,
+        R.string.history_col_room,
+        R.string.dash_power_level,
+    )
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row {
-                listOf(
-                    R.string.history_col_time,
-                    R.string.history_water,
-                    R.string.history_setpoint,
-                    R.string.dash_flue,
-                    R.string.history_real_power,
-                ).forEachIndexed {
-                        i,
-                        id,
-                    ->
-                    Text(stringResource(id), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(if (i == 0) 1.4f else 1f))
+                headers.forEachIndexed { i, id ->
+                    Text(stringResource(id), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(if (i <= 1) 1.3f else 1f))
                 }
             }
             rows.forEach { m ->
                 Row(Modifier.semantics(mergeDescendants = true) {}) {
-                    Text(Times.dateTime(m.timestamp), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1.4f))
-                    listOf(m.waterTemp, m.waterSetpoint, m.flueTemp).forEach { v ->
-                        Text(
-                            v?.let {
-                                Units.temperature(BigDecimal(it), unit)
-                            } ?: "–",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Text(m.realPower?.let { BigDecimal(it).toPlainNumber() } ?: "–", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    fun t(v: Double?) = v?.let { Units.temperature(BigDecimal(it), unit) } ?: "–"
+                    Text(Times.dateTime(m.timestamp), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1.3f))
+                    Text(m.statusText ?: stateName(m.state), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1.3f))
+                    Text("${t(m.waterTemp)} / ${t(m.waterSetpoint)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Text("${t(m.roomTemp)} / ${t(m.roomSetpoint)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Text(
+                        m.powerLevel?.let {
+                            BigDecimal(it).toPlainNumber()
+                        } ?: "–",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun stateName(state: String): String = runCatching { app.pelletofen.core.stove.StoveState.valueOf(state) }.getOrNull()
+    ?.let { app.pelletofen.ui.components.stateLabel(it) } ?: state

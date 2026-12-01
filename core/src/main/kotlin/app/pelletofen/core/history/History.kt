@@ -15,10 +15,18 @@ data class Measurement(
     val realPower: Double?,
     val roomTemp: Double?,
     val state: String,
+    val roomSetpoint: Double? = null,
+    /** Clear text of the status register at that time (e.g. "WORK"). */
+    val statusText: String? = null,
+    /** All enabled temperature registers (temp_*_get / temp_*_set) at that time. */
+    val temps: Map<String, Double> = emptyMap(),
 )
 
 object HistoryCsv {
-    private val header = listOf("timestamp", "local_time", "state", "water_c", "water_setpoint_c", "flue_gas_c", "power_level", "real_power", "room_c")
+    private val header = listOf(
+        "timestamp", "local_time", "state", "status_text", "water_c", "water_setpoint_c", "flue_gas_c", "power_level", "real_power",
+        "room_c", "room_setpoint_c", "temperatures",
+    )
 
     /** RFC 4180 CSV with a header line, decimal point and ISO timestamps. */
     fun format(rows: List<Measurement>, zone: ZoneId): String = buildString {
@@ -29,12 +37,15 @@ object HistoryCsv {
                 m.timestamp.toString(),
                 local.format(m.timestamp),
                 quote(m.state),
+                quote(m.statusText ?: ""),
                 num(m.waterTemp),
                 num(m.waterSetpoint),
                 num(m.flueTemp),
                 num(m.powerLevel),
                 num(m.realPower),
                 num(m.roomTemp),
+                num(m.roomSetpoint),
+                quote(m.temps.entries.sortedBy { it.key }.joinToString(";") { "${it.key}=${num(it.value)}" }),
             )
             append(fields.joinToString(",")).append("\r\n")
         }
@@ -43,7 +54,14 @@ object HistoryCsv {
     private fun num(v: Double?): String =
         v?.let { if (it == Math.floor(it) && !it.isInfinite()) it.toLong().toString() else String.format(Locale.ROOT, "%.2f", it) } ?: ""
 
-    private fun quote(s: String): String = if (s.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    private fun quote(s: String): String = if (s.any {
+            it == ',' || it == '"' || it == ';' || it == '\n' || it == '\r'
+        }
+    ) {
+        "\"" + s.replace("\"", "\"\"") + "\""
+    } else {
+        s
+    }
 }
 
 /** Reduces a series for drawing: at most [maxPoints] points, keeping min and max of each bucket. */
@@ -73,6 +91,20 @@ object Downsample {
             }
             start = end
             b++
+        }
+        return result
+    }
+}
+
+/** Time spent per operating state (for the state timeline and its description). */
+object StateDurations {
+    /** Each measurement's state lasts until the next one, at most [maxGap] (longer gaps = no data). */
+    fun of(rows: List<Measurement>, until: java.time.Instant, maxGap: java.time.Duration): Map<String, java.time.Duration> {
+        val result = LinkedHashMap<String, java.time.Duration>()
+        rows.forEachIndexed { i, m ->
+            val end = rows.getOrNull(i + 1)?.timestamp ?: until
+            val d = java.time.Duration.between(m.timestamp, end).coerceIn(java.time.Duration.ZERO, maxGap)
+            result[m.state] = (result[m.state] ?: java.time.Duration.ZERO) + d
         }
         return result
     }

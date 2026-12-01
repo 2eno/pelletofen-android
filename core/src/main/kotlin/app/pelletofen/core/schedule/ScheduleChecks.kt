@@ -17,12 +17,20 @@ data class ScheduleTargets(
     val room: RegisterDef?,
     val power: RegisterDef?,
     val onOff: Boolean,
+    /** Operating mode registers of this stove that schedules may set (enumerated values). */
+    val modes: List<RegisterDef> = emptyList(),
 ) {
     fun target(type: ActionType): RegisterDef? = when (type) {
         ActionType.WATER_SETPOINT -> water
         ActionType.ROOM_SETPOINT -> room
         ActionType.POWER_LEVEL -> power
-        ActionType.POWER -> null
+        ActionType.POWER, ActionType.MODE -> null
+    }
+
+    /** Register written by [action] (null for on/off). */
+    fun target(action: ScheduleAction): RegisterDef? = when (action) {
+        is ScheduleAction.SetMode -> modes.firstOrNull { it.key == action.key }
+        else -> target(action.type)
     }
 
     companion object {
@@ -37,8 +45,27 @@ data class ScheduleTargets(
                 room = view?.roomSetpoint?.def ?: first(StoveKeys.AIR_VARIANTS),
                 power = (view?.powerKey ?: StoveKeys.POWER_SET.takeIf { it in map })?.let { map[it] },
                 onOff = StoveKeys.STATUS_MANAGED in map,
+                modes = MODE_KEYS.mapNotNull { map[it] }
+                    .filter { it.isWritable && it.setMin != null && it.setMax != null && it.encVal.isNotEmpty() }
+                    .filter { reading == null || reading.isEnabled(it.key) },
             )
         }
+
+        /**
+         * Known operating mode registers (enumerated, e.g. ECO STOP on/off). Only these are offered,
+         * and only if the stove's register map contains them. They are expert registers: a schedule
+         * may set them only after confirmation in expert view.
+         */
+        val MODE_KEYS = listOf(
+            "eco_stop_set",
+            "standby_set",
+            "sleep_mode_set",
+            "fun_auto_set",
+            "power_auto_set",
+            "natural_mode_manual_set",
+            "multifire_modality_set",
+            "therm_ext_set",
+        )
     }
 }
 
@@ -69,8 +96,13 @@ object ScheduleValidator {
                 is ScheduleAction.WaterSetpoint -> action.decimal
                 is ScheduleAction.RoomSetpoint -> action.decimal
                 is ScheduleAction.PowerLevel -> action.decimal
+                is ScheduleAction.SetMode -> action.decimal
             }
-            val def = targets.target(action.type)
+            val def = targets.target(action)
+            if (action is ScheduleAction.SetMode && def != null && def.options("ENG").keys.none { it.compareTo(value) == 0 }) {
+                issues += ScheduleIssue.NotSupported(action.type)
+                return@forEach
+            }
             val min = def?.setMin
             val max = def?.setMax
             if (def == null || min == null || max == null) {
@@ -130,7 +162,7 @@ object ConflictDetector {
                 e.enabled &&
                     e.profileId in active &&
                     day in e.days &&
-                    e.actions.any { a -> targets.target(a.type)?.isEeprom == true }
+                    e.actions.any { a -> targets.target(a)?.isEeprom == true }
             }
         }
     }
@@ -185,6 +217,7 @@ object RuleExport {
                             appendLine("      target: { entity_id: $stoveEntity }")
                             appendLine("      data: { fan_mode: \"${a.value}\" }")
                         }
+                        is ScheduleAction.SetMode -> appendLine("    # ${a.key} = ${a.value}: set manually (no standard Home Assistant service)")
                     }
                 }
             }
@@ -213,5 +246,6 @@ object RuleExport {
         is ScheduleAction.WaterSetpoint -> "setWaterSetpoint(${a.value})"
         is ScheduleAction.RoomSetpoint -> "setHeatingSetpoint(${a.value})"
         is ScheduleAction.PowerLevel -> "setPowerLevel(${BigDecimal(a.value).toPlainNumber()})"
+        is ScheduleAction.SetMode -> "setRegister(\"${a.key}\", \"${a.value}\")"
     }
 }

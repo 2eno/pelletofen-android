@@ -2,6 +2,7 @@ package app.pelletofen.ui.login
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,6 +62,13 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var showExpert by rememberSaveable { mutableStateOf(false) }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(ui.logText) {
+        ui.logText?.let {
+            app.pelletofen.ui.components.shareText(context, "Pelletofen debug log", it)
+            viewModel.logShared()
+        }
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -140,6 +149,13 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.login_debug), modifier = Modifier.weight(1f))
+                        Switch(checked = ui.debugLog, onCheckedChange = viewModel::setDebugLog)
+                    }
+                    if (ui.debugLog) {
+                        OutlinedButton(onClick = viewModel::prepareLog) { Text(stringResource(R.string.login_debug_share)) }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {

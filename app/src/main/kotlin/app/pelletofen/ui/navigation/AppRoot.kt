@@ -46,6 +46,7 @@ import app.pelletofen.data.repo.StoveRepository
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.notify.Notifier
 import app.pelletofen.ui.appsettings.AppSettingsScreen
+import app.pelletofen.ui.components.CrashReportDialog
 import app.pelletofen.ui.dashboard.DashboardScreen
 import app.pelletofen.ui.history.HistoryScreen
 import app.pelletofen.ui.login.LoginScreen
@@ -80,7 +81,7 @@ private enum class TopLevel(val route: Any, @StringRes val label: Int, val icon:
     SCHEDULES(SchedulesRoute, R.string.nav_schedules, Icons.Outlined.CalendarMonth),
     STOVE(StoveRoute, R.string.nav_stove, Icons.Outlined.Tune),
     HISTORY(HistoryRoute, R.string.nav_history, Icons.Outlined.ShowChart),
-    SETTINGS(SettingsRoute, R.string.nav_settings, Icons.Outlined.Settings),
+    SETTINGS(SettingsRoute, R.string.nav_settings_short, Icons.Outlined.Settings),
 }
 
 @HiltViewModel
@@ -107,6 +108,7 @@ enum class ExternalAction { CONFIRM_POWER_TOGGLE, OPEN_SCHEDULES }
 @Composable
 fun AppRoot(externalAction: ExternalAction?, onExternalActionHandled: () -> Unit, viewModel: RootViewModel = hiltViewModel()) {
     val session by viewModel.session.collectAsStateWithLifecycle()
+    CrashReportDialog()
     when (session) {
         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         Session.LoggedOut -> LoginScreen()

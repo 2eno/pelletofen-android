@@ -97,10 +97,10 @@ fun stateLabel(state: StoveState): String = stringResource(
 /** User-facing text for errors of the backend and the command gate. */
 @Composable
 fun errorText(error: Throwable): String = when (error) {
-    is StoveException.Network -> stringResource(R.string.error_network)
+    is StoveException.Network -> stringResource(R.string.error_network) + " (" + (error.cause?.javaClass?.simpleName ?: "?") + ")"
     is StoveException.InvalidCredentials -> stringResource(R.string.error_credentials)
     is StoveException.NotLoggedIn -> stringResource(R.string.error_not_logged_in)
-    is StoveException.Http -> stringResource(R.string.error_http, error.code)
+    is StoveException.Http -> stringResource(R.string.error_http, error.code) + (error.serverMessage?.let { " $it" } ?: "")
     is StoveException.StoveNotResponding -> stringResource(R.string.error_stove_not_responding, error.seconds)
     is StoveException.WriteNotConfirmed -> stringResource(R.string.error_write_not_confirmed)
     is StoveException.Protocol -> stringResource(R.string.error_protocol, error.message ?: "")

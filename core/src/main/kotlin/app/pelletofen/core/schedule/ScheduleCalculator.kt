@@ -82,12 +82,12 @@ object CatchUpPlanner {
     fun plan(due: List<Occurrence>, now: Instant, window: Duration): CatchUpPlan {
         val sorted = due.sortedWith(compareBy({ it.instant }, { it.entry.id }))
         val (missed, recent) = sorted.partition { Duration.between(it.instant, now) > window }
-        val latest = HashMap<ActionType, Occurrence>()
-        recent.forEach { o -> o.entry.actions.forEach { latest[it.type] = o } }
+        val latest = HashMap<String, Occurrence>()
+        recent.forEach { o -> o.entry.actions.forEach { latest[it.groupKey] = o } }
         val run = ArrayList<PlannedRun>()
         val superseded = ArrayList<Occurrence>()
         recent.forEach { o ->
-            val actions = o.entry.actions.filter { latest[it.type] === o }
+            val actions = o.entry.actions.filter { latest[it.groupKey] === o }
             if (actions.isEmpty()) {
                 superseded += o
             } else {

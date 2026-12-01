@@ -204,4 +204,28 @@ class ScheduleRunnerTest {
         runCatching { view() }
         assertEquals(1, notifications().count { it.extras.getString("android.title") == "Ofen offline: Demo-Ofen" })
     }
+
+    @Test fun modeActionNeedsExpertViewAtExecution() = runBlocking<Unit> {
+        graph.settings.update { it.copy(expertMode = true) }
+        addEntry("06:00", ScheduleAction.SetMode("eco_stop_set", "1", expert = true), ScheduleAction.WaterSetpoint(BigDecimal(70)))
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(ExecResult.SUCCESS.name, log().single().result, log().single().message)
+        assertEquals(0, BigDecimal.ONE.compareTo(view().reading.value("eco_stop_set")))
+        // the next day with expert view switched off: the mode is skipped, the temperature still set
+        graph.settings.update { it.copy(expertMode = false) }
+        graph.repository.execute(StoveCommand.SetValue("temp_water_set", BigDecimal(65)), deviceKey = deviceKey, awaitConfirmation = true)
+        graph.repository.execute(
+            StoveCommand.SetValue("eco_stop_set", BigDecimal.ZERO, expertConfirmed = true),
+            deviceKey = deviceKey,
+            awaitConfirmation = true,
+        )
+        clock.now = LocalDateTime.parse("2026-12-01T06:00:10").atZone(zone).toInstant()
+        graph.runner.run()
+        val row = log().first()
+        assertEquals(ExecResult.PARTIAL.name, row.result)
+        assertTrue(row.message!!.contains("expert view is off"))
+        assertEquals(0, BigDecimal.ZERO.compareTo(view().reading.value("eco_stop_set")))
+        assertEquals(0, BigDecimal(70).compareTo(view().waterSetpoint?.value))
+    }
 }

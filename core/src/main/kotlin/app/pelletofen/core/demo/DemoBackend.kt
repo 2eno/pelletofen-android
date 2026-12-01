@@ -50,6 +50,7 @@ class DemoBackend(
 
     private fun now(): Instant = clock.instant()
 
+    @Synchronized
     fun stove(device: StoveDevice): DemoStove = stoves.getOrPut(device.key) { DemoStove(now(), clock.zone) }
 
     override suspend fun devices(): List<StoveDevice> {

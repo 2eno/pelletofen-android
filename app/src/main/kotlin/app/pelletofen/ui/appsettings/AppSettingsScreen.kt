@@ -178,6 +178,19 @@ fun AppSettingsScreen(viewModel: AppSettingsViewModel = hiltViewModel()) {
                 SwitchRow(stringResource(R.string.settings_debug_log), stringResource(R.string.settings_debug_hint), s.debugLog) { v ->
                     viewModel.update { it.copy(debugLog = v) }
                 }
+                val errors = remember(ui.debugLog) { app.pelletofen.util.CrashReporter.nonFatalErrors(context) }
+                val shareTitle = stringResource(R.string.settings_errors_share)
+                if (errors != null) {
+                    Text(stringResource(R.string.settings_errors_present), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            app.pelletofen.ui.components.shareText(context, shareTitle, errors)
+                        }) { Text(stringResource(R.string.settings_errors_share)) }
+                        TextButton(onClick = {
+                            app.pelletofen.util.CrashReporter.clearNonFatal(context)
+                        }) { Text(stringResource(R.string.settings_debug_clear)) }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { showLog = true }) { Text(stringResource(R.string.settings_debug_show)) }
                     OutlinedButton(onClick = { logLauncher.launch("pelletofen-log.txt") }) { Text(stringResource(R.string.settings_debug_export)) }

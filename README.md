@@ -50,7 +50,16 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 
 **Zeitpläne (laufen auf dem Handy)**
 - Profile (z. B. Werktag, Wochenende, Urlaub) mit Aktivieren/Deaktivieren, Umbenennen, Kopieren.
-- Einträge mit Wochentagen, Uhrzeit und Aktionen: Ein/Aus, Wasser-Soll, Leistungsstufe, Raum-Soll.
+- Einträge mit Wochentagen, Uhrzeit und Aktionen: Ein/Aus, Wasser-Soll, Raum-Soll, Leistungsstufe
+  und Betriebsmodus. Ein Eintrag darf mehrere Aktionen kombinieren (z. B. 6:00 „Ein, Wasser 70 °C,
+  Eco-Stop aus“).
+- **Betriebsmodus planen** (z. B. Eco-Stop, Stand-by, Sleep, Auto-Leistung): nur in der
+  Expertenansicht und nur für Register aus einer festen Liste (`eco_stop_set`, `standby_set`,
+  `sleep_mode_set`, `fun_auto_set`, `power_auto_set`, `natural_mode_manual_set`,
+  `multifire_modality_set`, `therm_ext_set`), die die Registerkarte als beschreibbar und freigegeben
+  ausweist und die Klartextwerte (`enc_val`) haben. Beim Speichern zeigt ein Dialog Register, alten
+  und neuen Wert. Ist die Expertenansicht bei der Ausführung aus, wird der Modus übersprungen und
+  protokolliert, die übrigen Aktionen laufen trotzdem.
 - Wochenansicht (Timeline), Ausnahmen für einzelne Tage (überspringen oder „wie Sonntag im Profil
   Wochenende“), „Heute überspringen“, alles pausieren.
 - Prüfung beim Anlegen gegen `set_min`/`set_max`/`step`, Warnung bei Konflikten (gleiche Zeit) und
@@ -76,13 +85,19 @@ wegen Alarm pausiert. Jeder Zustand wird nur einmal gemeldet.
 - Home-Screen-Widget (Glance) mit Status, Wassertemperatur, Aktualisieren und Ein/Aus. Ein/Aus öffnet
   den Bestätigungsdialog der App.
 - Schnelleinstellungs-Kachel mit Status. Antippen öffnet den Bestätigungsdialog.
-- Verlauf: Messwerte lokal in Room (höchstens einer pro Minute, 90 Tage), Diagramme für 24 h und
-  7 Tage, Tabellenansicht, CSV-Export.
+- Verlauf: Messwerte lokal in Room (höchstens einer pro Minute, 90 Tage), für 24 h und 7 Tage:
+  Betriebszustand als farbige Zeitleiste mit Dauer je Zustand, Wassertemperatur Ist/Soll,
+  Raumtemperatur Ist/Soll, Leistung (real und Stufe), Abgas sowie alle weiteren Temperaturfühler der
+  Registerkarte (z. B. Puffer). Tabellenansicht, CSV-Export mit Zustand, Statustext und allen
+  Temperaturen. Bestehende Verlaufsdaten bleiben beim Update erhalten (Datenbank-Migration).
 - Mehrere Öfen pro Konto: Auswahl oben auf jeder Seite, mit Modell und Seriennummer.
 - Einstellungen: Konto, Abfrageintervall, Hintergrundüberwachung, Sprache der Statustexte, °C/°F,
   System/Hell/Dunkel, Dynamic Color, Benachrichtigungen, Nachholfenster, EEPROM-Limit,
   Basis-URL/Customer-Code/Brand-ID (Experten), Debug-Log mit Export.
 - Demo-Modus mit zwei simulierten Wasseröfen (ohne Login), samt Alarm-, Pellet- und Offline-Simulation.
+- Fehlerdiagnose: Stürzt die App ab, bietet sie beim nächsten Start einen Absturzbericht zum Teilen an
+  (lokal gespeichert, ohne Zugangsdaten). Bei Anmeldeproblemen zeigt die Meldung HTTP-Status und
+  Servertext; im Anmeldebildschirm (Bereich „Experten“) lässt sich das Debug-Log einschalten und teilen.
 - Deutsch (Standard) und Englisch, TalkBack-Beschriftungen, Kontrast der Statusfarben geprüft,
   adaptives Layout für Handy, Tablet und Querformat.
 
@@ -148,17 +163,19 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew ktlintCheck detekt :app:lintDebug                  # Stil und statische Analyse
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
-Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 120 Tests im Kern,
-18 Cloud-Tests (MockWebServer), 55 App-Tests.
+Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 123 Tests im Kern,
+22 Cloud-Tests (MockWebServer), 61 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
 | Formelauswerter | alle geforderten Fälle (`-2**2`, `7//2`, `-7//2`, `-7%3`, `IF(… and …)`, `(300-65536)/10`, `41/2`, `# Mod 16`) und ~40 weitere, Schutz gegen Missbrauch |
 | Wertumrechnung | Maske, BCD bei `is_hex`, Rundung, Vorzeichen, 0x8000 = unbekannt, Grenzen, Rohwert-Grenzen |
 | Zeitpläne | Wochentage, Zeitzonen, Sommerzeit (Lücke und doppelte Stunde), Ausnahmen, Nachholen, Gültigkeit, Konflikte, Export |
-| Cloud (MockWebServer) | Signup, Login, Pflicht-Header, falsches Passwort, 401 und Refresh, Ablauf, Fallback-Login, asynchrones Lesen mit „waiting“, Ofen antwortet nicht, Schreiben genau einmal, fehlendes „Cmd“, Netzwerkfehler |
+| Cloud (MockWebServer) | Signup, Login, Pflicht-Header, falsches Passwort, 401 und Refresh, Ablauf, Fallback-Login, asynchrones Lesen mit „waiting“, Ofen antwortet nicht, Schreiben genau einmal, fehlendes „Cmd“, Netzwerkfehler, leere oder Nicht-JSON-Antworten (z. B. HTML-Fehlerseite), Fehlertext des Servers |
 | App-Integration | Login bis Lesen, serialisiertes Polling, Bestätigung, Grenzen, EEPROM-Limit, Offline, Logout, Zeitplan-Engine (pünktlich, keine Doppelausführung, Alarm, verpasst, Nachholen, Wiederholung, Pause), Benachrichtigungen, mehrere Öfen, Verlauf |
-| Compose-UI | Dashboard (Bestätigung, Sollwert erst bei „Übernehmen“, Grenzen, Alarm, Offline, °F), Zeitplan-Editor (Grenzen, Wochentage, Konflikte, Alarm gestellt), Ofen-Einstellungen (Schutzstufen, Experten-Dialog, Uhr) |
+| Compose-UI | Dashboard (Bestätigung, Sollwert erst bei „Übernehmen“, Grenzen, Alarm, Offline, °F), Zeitplan-Editor (Grenzen, Wochentage, Konflikte, Alarm gestellt, Modus nur mit Expertenansicht und Bestätigung), Ofen-Einstellungen (Schutzstufen, Experten-Dialog, Uhr) |
+| App-Start | echte App mit Hilt auf API 36 und 37: Demo starten, Ein/Aus, Ofen wechseln, Zeitpläne anlegen, alle Seiten, Expertenansicht, Neuaufbau der Activity, Abmelden und erneut Demo; Hintergrund-Ausnahmen lassen den Test scheitern |
+| Datenbank | Migration Version 1 → 2 behält Verlauf und Zeitpläne |
 
 ## Erste Inbetriebnahme am echten Ofen
 
@@ -180,6 +197,12 @@ Erst wenn alle Tests grün sind, und in dieser Reihenfolge:
   Stoppzeiten codiert sind, ist für diesen Ofen nicht bestätigt. Die Register sind deshalb in der
   generischen Ansicht nur in der Expertenansicht änderbar. Eine passende Bearbeitungsoberfläche folgt,
   sobald die Registerliste vorliegt (Export siehe oben).
+- **Modus-Register** (`eco_stop_set`, `standby_set` usw.) stammen aus den Registerkarten der
+  Referenzimplementierungen. Ob dieser Ofen sie hat und was sie genau bewirken, ist nicht bestätigt;
+  die Auswahl erscheint nur für Register, die die echte Registerkarte enthält.
+- **Absturz im Demo-Modus:** Auf der JVM (Robolectric, API 26 bis 37) ließ er sich nicht nachstellen.
+  Mögliche Ursachen (gleichzeitige Zugriffe, Fehler in Hintergrund-Coroutinen) sind abgesichert. Tritt
+  er weiter auf, hilft der Absturzbericht beim nächsten Start.
 - **Registerschlüssel** für Wasser, Leistung und Uhr sind aus den Referenzimplementierungen und der
   Registerkarte abgeleitet, nicht aus der echten Registerliste dieses Ofens.
 - **BCD-Dekodierung beim Lesen von `is_hex`-Registern** (z. B. Rohwert 0x11 = Monat 11) ist aus den

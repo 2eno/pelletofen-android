@@ -32,7 +32,11 @@ object AppModule {
     @Provides
     @Singleton
     @ApplicationScope
-    fun applicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun applicationScope(@ApplicationContext context: Context): CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default +
+            // an error in background work is recorded instead of killing the app
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> app.pelletofen.util.CrashReporter.recordNonFatal(context, e) },
+    )
 
     @Provides
     @Singleton

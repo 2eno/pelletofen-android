@@ -23,6 +23,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -182,20 +183,22 @@ class AguaCloudClient(
         val response = call("appSignup") {
             api.appSignup(AppSignupRequest(phoneId = session.appId, idApp = session.appId, pushToken = session.appId))
         }
-        if (response.code() != 201) throw StoveException.Http(response.code(), "/appSignup")
+        // the reference clients expect 201; any 2xx is accepted (the body is not used)
+        if (response.code !in 200..299) throw StoveException.Http(response.code, "/appSignup", response.serverMessage)
         return session.copy(appRegistered = true).also { sessions.saveSession(it) }
     }
 
     private suspend fun doLogin(session: CloudSession, creds: Credentials): CloudSession {
         val response = call("userLogin") { api.userLogin(LOCAL_TRUE, session.appId, LoginRequest(creds.email, creds.password)) }
-        val body = response.body() as? JsonObject
+        val body = response.json as? JsonObject
         val token = body?.text("token")
-        if (response.code() != 200 || token == null) {
+        if (response.code !in 200..299 || token == null) {
             // like the reference clients: register a new app id on the next attempt
             sessions.saveSession(session.copy(appRegistered = false, token = null, refreshToken = null, tokenExpiresAt = null))
-            throw when (response.code()) {
-                401, 403, 404 -> StoveException.InvalidCredentials()
-                else -> StoveException.Http(response.code(), "/userLogin")
+            throw when {
+                response.code in setOf(401, 403, 404) -> StoveException.InvalidCredentials()
+                response.code in 200..299 -> StoveException.Protocol("login answer without token (${response.describe()})")
+                else -> StoveException.Http(response.code, "/userLogin", response.serverMessage)
             }
         }
         val updated = session.copy(token = token, refreshToken = body.text("refresh_token"), tokenExpiresAt = Jwt.expiry(token))
@@ -220,12 +223,12 @@ class AguaCloudClient(
         val refresh = session.refreshToken
         if (refresh != null) {
             val response = call("refreshToken") { api.refreshToken(RefreshRequest(refresh)) }
-            val token = (response.body() as? JsonObject)?.text("token")
-            if (response.code() == 201 && token != null) {
+            val token = (response.json as? JsonObject)?.text("token")
+            if (response.code in 200..299 && token != null) {
                 logger.log("token renewed")
                 return session.copy(token = token, tokenExpiresAt = Jwt.expiry(token)).also { sessions.saveSession(it) }
             }
-            logger.log("token renewal failed (${response.code()}), logging in again")
+            logger.log("token renewal failed (${response.code}), logging in again")
         }
         return doLogin(session, storedCredentials())
     }
@@ -233,29 +236,47 @@ class AguaCloudClient(
     private suspend fun storedCredentials(): Credentials = credentials.credentials() ?: throw StoveException.NotLoggedIn()
 
     /** Authorized call: on 401 the token is renewed once and the call repeated (401 = not executed). */
-    private suspend fun authed(name: String, block: suspend (String) -> Response<JsonElement>): JsonElement? {
+    private suspend fun authed(name: String, block: suspend (String) -> Response<ResponseBody>): JsonElement? {
         var response = call(name) { block(token()) }
-        if (response.code() == 401) {
+        if (response.code == 401) {
             logger.log("$name -> 401, renewing token")
             response = call(name) { block(token(forceRenew = true)) }
         }
-        if (response.code() != 200) throw StoveException.Http(response.code(), "/$name")
-        return response.body()
+        if (response.code != 200) throw StoveException.Http(response.code, "/$name", response.serverMessage)
+        return response.json
     }
 
-    private suspend fun call(name: String, block: suspend () -> Response<JsonElement>): Response<JsonElement> {
+    /** A response with its body read once: lenient JSON (empty or non-JSON bodies are allowed). */
+    class CloudResponse(val code: Int, val text: String?) {
+        val json: JsonElement? = text?.takeIf { it.isNotBlank() }?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+
+        /** Short server message for error texts (never the request, never tokens). */
+        val serverMessage: String?
+            get() {
+                val obj = json as? JsonObject
+                val msg = listOf("message", "error", "msg", "detail", "description").firstNotNullOfOrNull { obj?.text(it) }
+                return (msg ?: text?.takeIf { json == null })?.replace(Regex("\\s+"), " ")?.trim()?.take(160)?.takeIf { it.isNotEmpty() }
+            }
+
+        fun describe(): String = when (val j = json) {
+            is JsonObject -> "keys " + j.keys.sorted().joinToString(",")
+            null -> if (text.isNullOrBlank()) "empty body" else "non-JSON body"
+            else -> "JSON ${j::class.simpleName}"
+        }
+    }
+
+    private suspend fun call(name: String, block: suspend () -> Response<ResponseBody>): CloudResponse {
         val start = nowMillis()
         val response = try {
-            block()
+            val r = block()
+            CloudResponse(r.code(), (r.body() ?: r.errorBody())?.use { it.string() })
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            logger.log("$name failed: ${e.javaClass.simpleName}")
+            logger.log("$name failed: ${e.javaClass.simpleName}: ${e.message}")
             throw StoveException.Network(e)
-        } catch (e: kotlinx.serialization.SerializationException) {
-            throw StoveException.Protocol("$name: invalid JSON")
         }
-        logger.log("$name -> ${response.code()} (${nowMillis() - start} ms)")
+        logger.log("$name -> ${response.code} (${nowMillis() - start} ms, ${response.describe()})")
         return response
     }
 

@@ -9,12 +9,15 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-enum class ActionType { POWER, WATER_SETPOINT, POWER_LEVEL, ROOM_SETPOINT }
+enum class ActionType { POWER, WATER_SETPOINT, POWER_LEVEL, ROOM_SETPOINT, MODE }
 
 /** What an entry does. Values are display values of the register (°C, level). */
 @Serializable
 sealed interface ScheduleAction {
     val type: ActionType
+
+    /** Actions with the same group key replace each other (catch-up keeps only the latest). */
+    val groupKey: String get() = type.name
 
     @Serializable
     @SerialName("power")
@@ -46,6 +49,20 @@ sealed interface ScheduleAction {
         constructor(value: BigDecimal) : this(value.stripTrailingZeros().toPlainString())
 
         override val type get() = ActionType.ROOM_SETPOINT
+        val decimal: BigDecimal get() = BigDecimal(value)
+    }
+
+    /**
+     * Sets an operating mode register of the register map (e.g. eco_stop_set) to an enumerated value.
+     * [expert] is true when the register is expert-only and the user confirmed it when saving.
+     */
+    @Serializable
+    @SerialName("mode")
+    data class SetMode(val key: String, val value: String, val expert: Boolean = false) : ScheduleAction {
+        constructor(key: String, value: BigDecimal, expert: Boolean) : this(key, value.stripTrailingZeros().toPlainString(), expert)
+
+        override val type get() = ActionType.MODE
+        override val groupKey: String get() = "MODE:$key"
         val decimal: BigDecimal get() = BigDecimal(value)
     }
 

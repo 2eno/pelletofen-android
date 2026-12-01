@@ -197,26 +197,7 @@ class ScheduleRunner @Inject constructor(
         val messages = ArrayList<String>()
 
         // 1. setpoints (only those that differ) in one write request
-        val values = actions.mapNotNull { a ->
-            val (type, value) = when (a) {
-                is ScheduleAction.WaterSetpoint -> a.type to a.decimal
-                is ScheduleAction.RoomSetpoint -> a.type to a.decimal
-                is ScheduleAction.PowerLevel -> a.type to a.decimal
-                is ScheduleAction.Power -> return@mapNotNull null
-            }
-            val def = targets.target(type)
-            if (def == null) {
-                outcomes += ExecResult.SKIPPED
-                messages += "$type not supported"
-                return@mapNotNull null
-            }
-            if (view.reading.value(def.key)?.compareTo(value) == 0) {
-                outcomes += ExecResult.ALREADY_SET
-                null
-            } else {
-                StoveCommand.SetValue(def.key, value)
-            }
-        }
+        val values = valueCommands(actions, view, targets, outcomes, messages)
         if (values.isNotEmpty()) {
             val command = if (values.size == 1) values.single() else StoveCommand.SetValues(values)
             val (result, message) = outcome(stoves.execute(command, CommandSource.SCHEDULE, deviceKey))
@@ -243,6 +224,45 @@ class ScheduleRunner @Inject constructor(
             }
         }
         return finish(combine(outcomes), messages.joinToString("; ").ifBlank { null })
+    }
+
+    /** Setpoints and modes that differ from the stove's current values (one write request). */
+    private suspend fun valueCommands(
+        actions: List<ScheduleAction>,
+        view: StoveView,
+        targets: ScheduleTargets,
+        outcomes: MutableList<ExecResult>,
+        messages: MutableList<String>,
+    ): List<StoveCommand.SetValue> {
+        val expertMode = settings.current().expertMode
+        return actions.mapNotNull { a ->
+            val value = when (a) {
+                is ScheduleAction.WaterSetpoint -> a.decimal
+                is ScheduleAction.RoomSetpoint -> a.decimal
+                is ScheduleAction.PowerLevel -> a.decimal
+                is ScheduleAction.SetMode -> a.decimal
+                is ScheduleAction.Power -> return@mapNotNull null
+            }
+            val def = targets.target(a)
+            if (def == null) {
+                outcomes += ExecResult.SKIPPED
+                messages += "${a.groupKey} not supported"
+                return@mapNotNull null
+            }
+            // expert registers only while expert view is switched on (it was confirmed when saving)
+            val expert = a is ScheduleAction.SetMode && a.expert
+            if (expert && !expertMode) {
+                outcomes += ExecResult.SKIPPED
+                messages += "${def.key}: expert view is off"
+                return@mapNotNull null
+            }
+            if (view.reading.value(def.key)?.compareTo(value) == 0) {
+                outcomes += ExecResult.ALREADY_SET
+                null
+            } else {
+                StoveCommand.SetValue(def.key, value, expertConfirmed = expert)
+            }
+        }
     }
 
     private fun outcome(result: CommandResult): Pair<ExecResult, String?> = when (result) {

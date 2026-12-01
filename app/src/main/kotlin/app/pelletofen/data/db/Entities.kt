@@ -70,6 +70,10 @@ data class MeasurementEntity(
     val realPower: Double?,
     val roomTemp: Double?,
     val state: String,
+    val roomSetpoint: Double? = null,
+    val statusText: String? = null,
+    /** JSON object of all enabled temperature registers (key → value). */
+    val tempsJson: String? = null,
 )
 
 @Entity(tableName = "profile", indices = [Index("deviceKey")])

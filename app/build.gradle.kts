@@ -60,6 +60,11 @@ android {
         buildConfig = true
     }
 
+    sourceSets {
+        // Room migration tests read the exported schemas as assets (debug builds only)
+        getByName("debug").assets.directories.add("$projectDir/schemas")
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

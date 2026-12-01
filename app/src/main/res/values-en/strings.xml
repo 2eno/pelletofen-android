@@ -229,7 +229,6 @@
     <string name="entry_edit_title">Edit entry · %1$s</string>
     <string name="entry_time">Time</string>
     <string name="entry_days">Weekdays</string>
-    <string name="entry_actions">Actions</string>
     <string name="entry_power">Stove on/off</string>
     <string name="entry_power_none">unchanged</string>
     <string name="entry_water">Water setpoint</string>
@@ -339,7 +338,6 @@
     <string name="history_show_table">Table</string>
     <string name="history_show_charts">Charts</string>
     <string name="history_empty">No measurements yet. They are stored with every refresh (also in the background if monitoring is on).</string>
-    <string name="history_water">Water</string>
     <string name="history_setpoint">Setpoint</string>
     <string name="history_water_title">Water temperature</string>
     <string name="history_power_title">Power</string>
@@ -355,4 +353,24 @@
     <string name="notification_prompt_title">Allow notifications?</string>
     <string name="notification_prompt_text">The app reports stove alarms, failed ignition, low pellets, a stove going offline and failed schedule actions. Each type can be switched off individually.</string>
     <string name="notification_prompt_later">Later</string>
+    <string name="crash_title">The app crashed</string>
+    <string name="crash_text">The app crashed last time. The report contains no credentials. Please share it so the error can be fixed.</string>
+    <string name="crash_share">Share report</string>
+    <string name="settings_errors_present">Errors of background tasks have been recorded.</string>
+    <string name="settings_errors_share">Share error reports</string>
+    <string name="login_debug">Record debug log (for troubleshooting)</string>
+    <string name="login_debug_share">Share log</string>
+    <string name="nav_settings_short">Settings</string>
+    <string name="entry_temperatures">Temperatures</string>
+    <string name="entry_mode">Mode</string>
+    <string name="entry_modes_none">According to the register map, this stove offers no further operating modes (e.g. eco stop, standby).</string>
+    <string name="entry_modes_expert_hint">Operating modes such as eco stop or standby are not released registers. They can only be scheduled while expert view is on (Stove → Expert view). If it is switched off later, the app skips these actions.</string>
+    <string name="entry_mode_confirm_title">Schedule an operating mode?</string>
+    <string name="entry_mode_confirm_text">These registers are not among the released values. The schedule writes them at the planned time without asking again, as long as expert view is on. The limits of the register map are still checked.</string>
+    <string name="history_state_title">Operating state</string>
+    <string name="history_room_title">Room temperature</string>
+    <string name="history_actual">Actual</string>
+    <string name="history_col_state">State</string>
+    <string name="history_col_water">Water act./set</string>
+    <string name="history_col_room">Room act./set</string>
 </resources>

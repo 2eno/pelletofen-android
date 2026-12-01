@@ -62,6 +62,8 @@ class DemoStove(
         set("probe_correct_set", 0)
         set("cicalino_set", 1)
         set("temp_pump_start_set", 55)
+        set("eco_stop_set", 0)
+        set("standby_set", 0)
         writeOutputs(start)
     }
 

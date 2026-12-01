@@ -207,4 +207,44 @@ class ScheduleTest {
         assertTrue(text.contains("06:00  mon,tue,wed,thu,fri  on(); setWaterSetpoint(70)"))
         assertTrue(text.contains("Urlaub (inactive)"))
     }
+
+    @Test fun modeActions() {
+        val t0 = Instant.parse("2026-12-01T06:00:00Z")
+        val stove = DemoStove(t0, ZoneOffset.UTC)
+        val targets = ScheduleTargets.resolve(stove.map, StoveReading(stove.map, stove.read(t0), t0))
+        assertEquals(listOf("eco_stop_set", "standby_set"), targets.modes.map { it.key })
+        fun check(vararg actions: ScheduleAction) = ScheduleValidator.validate(ScheduleEntry(0, 1, workdays, LocalTime.NOON, actions.toList()), targets)
+        assertTrue(check(ScheduleAction.SetMode("eco_stop_set", "1", expert = true)).isEmpty())
+        // a value without clear text in the register map is not offered
+        assertIs<ScheduleIssue.NotSupported>(check(ScheduleAction.SetMode("eco_stop_set", "5", expert = true)).single())
+        // registers outside the mode list are never accepted as mode
+        assertIs<ScheduleIssue.NotSupported>(check(ScheduleAction.SetMode("coclea_load_set", "1", expert = true)).single())
+        val json = ScheduleAction.encode(listOf(ScheduleAction.SetMode("eco_stop_set", "1", true)))
+        assertEquals(listOf(ScheduleAction.SetMode("eco_stop_set", "1", true)), ScheduleAction.decode(json))
+    }
+
+    @Test fun catchUpGroupsModesPerRegister() {
+        val p = Profile(1, "P", true)
+        val set = ScheduleSet(
+            listOf(p),
+            listOf(
+                ScheduleEntry(
+                    1,
+                    1,
+                    workdays,
+                    LocalTime.parse("06:00"),
+                    listOf(ScheduleAction.SetMode("eco_stop_set", "1"), ScheduleAction.SetMode("standby_set", "1")),
+                ),
+                ScheduleEntry(2, 1, workdays, LocalTime.parse("06:05"), listOf(ScheduleAction.SetMode("eco_stop_set", "0"))),
+            ),
+        )
+        val now = local("2026-11-30T06:10")
+        val plan = CatchUpPlanner.plan(ScheduleCalculator.occurrences(set, local("2026-11-30T05:00"), now, berlin), now, Duration.ofMinutes(30))
+        assertEquals(
+            listOf(listOf<ScheduleAction>(ScheduleAction.SetMode("standby_set", "1")), listOf(ScheduleAction.SetMode("eco_stop_set", "0"))),
+            plan.run.map {
+                it.actions
+            },
+        )
+    }
 }
