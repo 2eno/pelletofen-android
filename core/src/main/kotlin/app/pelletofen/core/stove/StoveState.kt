@@ -27,7 +27,7 @@ object StatusClassifier {
     private val idleWords = listOf("ECO", "STANDBY", "STAND-BY", "STAND BY", "WAITING RESTART", "MODULATION STOP")
     private val offTexts = setOf("OFF", "STOP", "SPENTO", "AUS", "-")
     private val startWords = listOf("START", "IGNITION", "LIGHT", "LOAD", "CHECK", "CONTROL", "FLAME", "WAIT", "PREP", "TEST", "ACCENSIONE")
-    private val heatWords = listOf("WORK", "CLEAN", "MODUL", "RUN", "ON", "HEAT", "POWER", "LAVORO")
+    private val heatWords = listOf("WORK", "CLEAN", "MODUL", "RUN", "ON", "HEAT", "POWER", "LAVORO").map { Regex("\\b$it") }
 
     fun classify(code: BigDecimal?, englishText: String?): StoveState {
         val text = englishText?.trim()?.uppercase()?.takeIf { it.isNotEmpty() && it != code?.toPlainString() }
@@ -40,7 +40,7 @@ object StatusClassifier {
             idleWords.any { text.contains(it) } -> StoveState.IDLE
             text in offTexts -> StoveState.OFF
             startWords.any { text.contains(it) } -> StoveState.STARTING
-            heatWords.any { Regex("\\b$it").containsMatchIn(text) } -> StoveState.HEATING
+            heatWords.any { it.containsMatchIn(text) } -> StoveState.HEATING
             code != null && code.signum() == 0 -> StoveState.OFF
             else -> StoveState.UNKNOWN
         }

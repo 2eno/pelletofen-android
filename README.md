@@ -163,7 +163,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew ktlintCheck detekt :app:lintDebug                  # Stil und statische Analyse
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
-Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 123 Tests im Kern,
+Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 126 Tests im Kern,
 22 Cloud-Tests (MockWebServer), 61 App-Tests.
 
 | Bereich | Was geprüft wird |
@@ -200,9 +200,11 @@ Erst wenn alle Tests grün sind, und in dieser Reihenfolge:
 - **Modus-Register** (`eco_stop_set`, `standby_set` usw.) stammen aus den Registerkarten der
   Referenzimplementierungen. Ob dieser Ofen sie hat und was sie genau bewirken, ist nicht bestätigt;
   die Auswahl erscheint nur für Register, die die echte Registerkarte enthält.
-- **Absturz im Demo-Modus:** Auf der JVM (Robolectric, API 26 bis 37) ließ er sich nicht nachstellen.
-  Mögliche Ursachen (gleichzeitige Zugriffe, Fehler in Hintergrund-Coroutinen) sind abgesichert. Tritt
-  er weiter auf, hilft der Absturzbericht beim nächsten Start.
+- **Tests laufen auf der JVM, nicht auf Android:** Robolectric nutzt die Regex-Engine der JVM, Android
+  dagegen ICU. Ein unmaskiertes `}` in einem regulären Ausdruck brachte deshalb die App auf dem Gerät
+  zum Absturz, obwohl alle Tests grün waren (behoben in 0.2.1). `RegexPortabilityTest` prüft seitdem
+  alle regulären Ausdrücke im Quelltext. Andere Unterschiede dieser Art sind nicht ausgeschlossen; der
+  Absturzbericht beim nächsten Start hilft bei der Suche.
 - **Registerschlüssel** für Wasser, Leistung und Uhr sind aus den Referenzimplementierungen und der
   Registerkarte abgeleitet, nicht aus der echten Registerliste dieses Ofens.
 - **BCD-Dekodierung beim Lesen von `is_hex`-Registern** (z. B. Rohwert 0x11 = Monat 11) ist aus den

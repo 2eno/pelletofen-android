@@ -43,7 +43,7 @@ data class RegisterDef(
 
     val unit: String?
         get() = formatString
-            ?.replace(Regex("\\{[^}]*}"), "")
+            ?.replace(PLACEHOLDER, "")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
@@ -84,5 +84,11 @@ data class RegisterDef(
     companion object {
         const val EEPROM_OFFSET_THRESHOLD = 0x8000
         const val FALLBACK_LANGUAGE = "ENG"
+
+        /**
+         * Placeholders such as `{0}` in `format_string`. Braces are escaped everywhere: Android's ICU
+         * regex engine rejects an unescaped `}` that the JVM accepts (see RegexPortabilityTest).
+         */
+        private val PLACEHOLDER = Regex("\\{[^\\}]*\\}")
     }
 }

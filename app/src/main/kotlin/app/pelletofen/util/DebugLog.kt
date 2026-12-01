@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 object Redactor {
     private val jwt = Regex("eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]*")
     private val email = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
-    private val secretField = Regex("(?i)(\"?(password|token|refresh_token|authorization)\"?\\s*[:=]\\s*)(\"[^\"]*\"|[^,\\s}]+)")
+    private val secretField = Regex("(?i)(\"?(password|token|refresh_token|authorization)\"?\\s*[:=]\\s*)(\"[^\"]*\"|[^,\\s\\}]+)")
     private val uuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
     fun redact(text: String): String = text
