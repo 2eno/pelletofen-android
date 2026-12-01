@@ -349,4 +349,24 @@
     <string name="settings_version">Version %1$s</string>
     <string name="settings_credits">Protokollwissen aus den quelloffenen Projekten „home_assistant_micronova_agua_iot“ (Apache-2.0) und „stufeapelletitalia-hubitat“. Keine Tracking- oder Werbe-Bibliotheken.</string>
     <string name="disclaimer_long">Inoffizieller Client für die Cloud-Steuerung von Pelletöfen mit Micronova-Steuerung. Diese App steht in keiner Verbindung zum Ofen- oder Steuerungshersteller und wird von diesen weder unterstützt noch geprüft. Die Nutzung erfolgt auf eigene Gefahr; für Schäden an Ofen, Heizungsanlage oder Gebäude wird keine Haftung übernommen. Die App ersetzt keine Sicherheitsfunktion des Ofens und umgeht keine. Lass den Ofen nie unbeaufsichtigt in einem Zustand, den du nicht vor Ort beurteilen kannst, und beachte die Bedienungsanleitung des Herstellers.</string>
+    <!-- History -->
+    <string name="history_export">Verlauf als CSV exportieren</string>
+    <string name="history_24h">24 Stunden</string>
+    <string name="history_7d">7 Tage</string>
+    <string name="history_show_table">Tabelle</string>
+    <string name="history_show_charts">Diagramme</string>
+    <string name="history_empty">Noch keine Messwerte. Sie werden bei jeder Aktualisierung gespeichert (auch im Hintergrund, wenn die Überwachung eingeschaltet ist).</string>
+    <string name="history_water">Wasser</string>
+    <string name="history_setpoint">Soll</string>
+    <string name="history_water_title">Wassertemperatur</string>
+    <string name="history_power_title">Leistung</string>
+    <string name="history_real_power">Reale Leistung</string>
+    <string name="history_col_time">Zeit</string>
+    <!-- Widget / tile -->
+    <string name="widget_label">Pelletofen</string>
+    <string name="widget_description">Status, Wassertemperatur und Ein/Aus</string>
+    <string name="widget_no_data">Noch keine Daten – App öffnen</string>
+    <string name="widget_updated">Stand %1$s</string>
+    <string name="widget_on_off">Ein/Aus</string>
+    <string name="widget_water_description">Wasser %1$s %2$s</string>
 </resources>

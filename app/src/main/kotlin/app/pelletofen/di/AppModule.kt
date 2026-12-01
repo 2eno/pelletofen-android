@@ -55,6 +55,14 @@ abstract class ListenerModule {
     @dagger.Binds
     @dagger.multibindings.IntoSet
     abstract fun alertMonitor(monitor: app.pelletofen.notify.AlertMonitor): ReadingListener
+
+    @dagger.Binds
+    @dagger.multibindings.IntoSet
+    abstract fun historyRecorder(recorder: app.pelletofen.data.history.HistoryRecorder): ReadingListener
+
+    @dagger.Binds
+    @dagger.multibindings.IntoSet
+    abstract fun widgetUpdater(updater: app.pelletofen.widget.WidgetUpdater): ReadingListener
 }
 
 @Module

@@ -81,8 +81,11 @@ class StoveRepository @Inject constructor(
         }
     }
 
+    /** Serializes reading the device list from the database and publishing it (no stale overwrite). */
+    private val localMutex = Mutex()
+
     /** Loads devices, register maps and last readings from the local database. */
-    suspend fun reloadLocal() {
+    suspend fun reloadLocal() = localMutex.withLock {
         val s = settings.current()
         val session = backends.session()
         val devices = db.devices().all(demo = s.demoMode).map { it.toDevice() }
@@ -150,13 +153,15 @@ class StoveRepository @Inject constructor(
         try {
             val demo = settings.current().demoMode
             val devices = backendMutex.withLock { backends.backend().devices() }
-            db.devices().replace(demo, devices.mapIndexed { i, d -> DeviceEntity.of(d, demo, i) })
-            val current = state.selectedKey ?: settings.current().selectedDeviceKey
-            val selected = devices.firstOrNull { it.key == current } ?: devices.firstOrNull()
-            _state.update { it.copy(devices = devices, selectedKey = selected?.key, session = backends.session(), error = null) }
-            selected?.let {
-                settings.update { s -> s.copy(selectedDeviceKey = it.key) }
-                restoreCached(it)
+            localMutex.withLock {
+                db.devices().replace(demo, devices.mapIndexed { i, d -> DeviceEntity.of(d, demo, i) })
+                val current = state.selectedKey ?: settings.current().selectedDeviceKey
+                val selected = devices.firstOrNull { it.key == current } ?: devices.firstOrNull()
+                _state.update { it.copy(devices = devices, selectedKey = selected?.key, session = backends.session(), error = null) }
+                selected?.let {
+                    settings.update { s -> s.copy(selectedDeviceKey = it.key) }
+                    restoreCached(it)
+                }
             }
             log.i("devices loaded: ${devices.size}")
             return devices

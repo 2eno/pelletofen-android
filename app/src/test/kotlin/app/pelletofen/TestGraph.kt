@@ -8,6 +8,7 @@ import app.pelletofen.cloud.AguaCloudClient
 import app.pelletofen.cloud.CloudHttp
 import app.pelletofen.core.demo.DemoBackend
 import app.pelletofen.data.db.AppDatabase
+import app.pelletofen.data.history.HistoryRecorder
 import app.pelletofen.data.repo.BackendProvider
 import app.pelletofen.data.repo.CloudClientFactory
 import app.pelletofen.data.repo.ReadingListener
@@ -21,6 +22,7 @@ import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.notify.AlertMonitor
 import app.pelletofen.notify.Notifier
 import app.pelletofen.util.DebugLog
+import app.pelletofen.widget.SummaryLoader
 import java.io.File
 import java.nio.file.Files
 import java.time.Clock
@@ -59,7 +61,9 @@ class TestGraph(
     val backends = BackendProvider(settings, secrets, demo, factory)
     val notifier = Notifier(context, settings)
     val alertMonitor = AlertMonitor(context, db, notifier)
-    val repository = StoveRepository(backends, settings, db, clock, scope, listeners + alertMonitor, log, timing)
+    val history = HistoryRecorder(db, clock)
+    val repository = StoveRepository(backends, settings, db, clock, scope, listeners + alertMonitor + history, log, timing)
+    val summary = SummaryLoader(db, settings)
     val session = SessionManager(settings, repository, backends, secrets, log)
     val schedules = ScheduleRepository(db)
     val runner = ScheduleRunner(schedules, repository, settings, db, notifier, clock, log, context)

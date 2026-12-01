@@ -140,4 +140,34 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("screenshots/schedules_week.png")
         graph.close()
     }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1400dp-xhdpi")
+    fun history() {
+        val now = Fixtures.t0.plusSeconds(24 * 3600)
+        val rows = (0 until 24 * 12).map { i ->
+            val t = Fixtures.t0.plusSeconds(i * 300L)
+            val h = i / 12.0
+            val on = h in 5.5..8.0 || h in 16.0..22.0
+            app.pelletofen.core.history.Measurement(
+                timestamp = t,
+                waterTemp = if (on) 55.0 + (h % 6) * 2.5 else 42.0 - (h % 6),
+                waterSetpoint = if (h < 12) 70.0 else 65.0,
+                flueTemp = if (on) 140.0 + (i % 7) * 3 else 30.0,
+                powerLevel = if (h < 16) 4.0 else 3.0,
+                realPower = if (on) (if (h < 16) 4.0 else 3.0) else 0.0,
+                roomTemp = 20.0 + kotlin.math.sin(h / 3) * 1.5,
+                state = if (on) "HEATING" else "OFF",
+            )
+        }.filter { it.timestamp.isBefore(Fixtures.t0.plusSeconds(11 * 3600)) || it.timestamp.isAfter(Fixtures.t0.plusSeconds(13 * 3600)) }
+        val ui = app.pelletofen.ui.history.HistoryUi(
+            Fixtures.state(),
+            app.pelletofen.data.settings.AppSettings(),
+            app.pelletofen.ui.history.HistoryRange.DAY,
+            Fixtures.t0,
+            now,
+            rows,
+        )
+        shot("history") { app.pelletofen.ui.history.HistoryContent(ui, table = false, onTable = {}, onRange = {}) }
+    }
 }
