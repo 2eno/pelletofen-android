@@ -1,0 +1,111 @@
+package app.pelletofen.core.schedule
+
+import java.math.BigDecimal
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+enum class ActionType { POWER, WATER_SETPOINT, POWER_LEVEL, ROOM_SETPOINT }
+
+/** What an entry does. Values are display values of the register (°C, level). */
+@Serializable
+sealed interface ScheduleAction {
+    val type: ActionType
+
+    @Serializable
+    @SerialName("power")
+    data class Power(val on: Boolean) : ScheduleAction {
+        override val type get() = ActionType.POWER
+    }
+
+    @Serializable
+    @SerialName("water")
+    data class WaterSetpoint(val value: String) : ScheduleAction {
+        constructor(value: BigDecimal) : this(value.stripTrailingZeros().toPlainString())
+
+        override val type get() = ActionType.WATER_SETPOINT
+        val decimal: BigDecimal get() = BigDecimal(value)
+    }
+
+    @Serializable
+    @SerialName("level")
+    data class PowerLevel(val value: String) : ScheduleAction {
+        constructor(value: BigDecimal) : this(value.stripTrailingZeros().toPlainString())
+
+        override val type get() = ActionType.POWER_LEVEL
+        val decimal: BigDecimal get() = BigDecimal(value)
+    }
+
+    @Serializable
+    @SerialName("room")
+    data class RoomSetpoint(val value: String) : ScheduleAction {
+        constructor(value: BigDecimal) : this(value.stripTrailingZeros().toPlainString())
+
+        override val type get() = ActionType.ROOM_SETPOINT
+        val decimal: BigDecimal get() = BigDecimal(value)
+    }
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        fun encode(actions: List<ScheduleAction>): String = json.encodeToString(actions)
+
+        fun decode(text: String): List<ScheduleAction> = runCatching { json.decodeFromString<List<ScheduleAction>>(text) }.getOrDefault(emptyList())
+    }
+}
+
+data class Profile(val id: Long, val name: String, val active: Boolean)
+
+data class ScheduleEntry(
+    val id: Long,
+    val profileId: Long,
+    val days: Set<DayOfWeek>,
+    val time: LocalTime,
+    val actions: List<ScheduleAction>,
+    val enabled: Boolean = true,
+) {
+    companion object {
+        fun daysFromMask(mask: Int): Set<DayOfWeek> = DayOfWeek.entries.filter { mask and (1 shl (it.value - 1)) != 0 }.toSet()
+
+        fun maskOf(days: Set<DayOfWeek>): Int = days.fold(0) { acc, d -> acc or (1 shl (d.value - 1)) }
+    }
+}
+
+enum class ExceptionKind {
+    /** No schedule actions on that day (for one profile or all). */
+    SKIP,
+
+    /** Use the entries of another profile/weekday instead (e.g. holiday → Sunday of "Wochenende"). */
+    REPLACE,
+}
+
+data class DayException(
+    val id: Long,
+    val date: LocalDate,
+    val kind: ExceptionKind,
+    val profileId: Long? = null,
+    val replaceProfileId: Long? = null,
+    val replaceDay: DayOfWeek? = null,
+    val note: String? = null,
+)
+
+/** All schedule data of one stove. */
+data class ScheduleSet(
+    val profiles: List<Profile>,
+    val entries: List<ScheduleEntry>,
+    val exceptions: List<DayException> = emptyList(),
+)
+
+/** One planned execution of an entry. The key is stable and unique (also across DST changes). */
+data class Occurrence(
+    val entry: ScheduleEntry,
+    val profile: Profile,
+    val date: LocalDate,
+    val instant: Instant,
+) {
+    val key: String get() = "${entry.id}@${date}T${entry.time}"
+}

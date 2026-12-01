@@ -29,6 +29,9 @@ sealed interface StoveCommand {
     /** Writes [value] (display value) to [key]. EXPERT registers need [expertConfirmed]. */
     data class SetValue(val key: String, val value: BigDecimal, val expertConfirmed: Boolean = false) : StoveCommand
 
+    /** Several values in one write request (one EEPROM command instead of several). */
+    data class SetValues(val values: List<SetValue>) : StoveCommand
+
     /** Sets the stove clock (clock_*, calendar_* registers present in the map). */
     data class SetClock(val dateTime: LocalDateTime) : StoveCommand
 }
@@ -80,6 +83,13 @@ object CommandPlanner {
             checkStep(def, command.value)
             listOf(write(def, command.value, limitRaw = false))
         }
+        is StoveCommand.SetValues -> {
+            if (command.values.isEmpty()) throw CommandRejected(CommandRejected.Reason.INVALID, "nothing to write")
+            if (command.values.map { it.key.lowercase() }.distinct().size != command.values.size) {
+                throw CommandRejected(CommandRejected.Reason.INVALID, "register written twice")
+            }
+            command.values.flatMap { plan(view, it) }
+        }
         is StoveCommand.SetClock -> {
             val dt = command.dateTime
             val values = linkedMapOf(
@@ -103,6 +113,7 @@ object CommandPlanner {
         StoveCommand.TurnOn -> view.state in setOf(StoveState.STARTING, StoveState.HEATING, StoveState.IDLE)
         StoveCommand.TurnOff -> view.state in setOf(StoveState.SHUTTING_DOWN, StoveState.OFF)
         is StoveCommand.SetValue -> view.reading.value(command.key)?.compareTo(command.value) == 0
+        is StoveCommand.SetValues -> command.values.all { isConfirmed(it, view) }
         is StoveCommand.SetClock -> {
             val hour = view.reading.value("clock_hour_set")
             hour == null || hour.toInt() == command.dateTime.hour || hour.toInt() == command.dateTime.plusMinutes(2).hour

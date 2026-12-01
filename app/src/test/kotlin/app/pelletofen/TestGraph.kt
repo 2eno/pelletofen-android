@@ -14,8 +14,12 @@ import app.pelletofen.data.repo.ReadingListener
 import app.pelletofen.data.repo.RepositoryTiming
 import app.pelletofen.data.repo.SessionManager
 import app.pelletofen.data.repo.StoveRepository
+import app.pelletofen.data.schedule.ScheduleRepository
+import app.pelletofen.data.schedule.ScheduleRunner
 import app.pelletofen.data.secure.InMemorySecretStore
 import app.pelletofen.data.settings.SettingsRepository
+import app.pelletofen.notify.AlertMonitor
+import app.pelletofen.notify.Notifier
 import app.pelletofen.util.DebugLog
 import java.io.File
 import java.nio.file.Files
@@ -53,8 +57,12 @@ class TestGraph(
         )
     }
     val backends = BackendProvider(settings, secrets, demo, factory)
-    val repository = StoveRepository(backends, settings, db, clock, scope, listeners, log, timing)
+    val notifier = Notifier(context, settings)
+    val alertMonitor = AlertMonitor(context, db, notifier)
+    val repository = StoveRepository(backends, settings, db, clock, scope, listeners + alertMonitor, log, timing)
     val session = SessionManager(settings, repository, backends, secrets, log)
+    val schedules = ScheduleRepository(db)
+    val runner = ScheduleRunner(schedules, repository, settings, db, notifier, clock, log, context)
 
     fun close() {
         scope.cancel()
@@ -71,5 +79,18 @@ class TestGraph(
             scheduleConfirmInterval = Duration.ofMillis(20),
             scheduleConfirmAttempts = 5,
         )
+    }
+}
+
+/** A clock the test can move. */
+class MutableClock(@Volatile var now: java.time.Instant, private val zone: java.time.ZoneId = java.time.ZoneId.of("Europe/Berlin")) : Clock() {
+    override fun getZone(): java.time.ZoneId = zone
+
+    override fun withZone(zone: java.time.ZoneId): Clock = MutableClock(now, zone)
+
+    override fun instant(): java.time.Instant = now
+
+    fun advance(d: Duration) {
+        now = now.plus(d)
     }
 }

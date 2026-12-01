@@ -1,0 +1,292 @@
+package app.pelletofen.data.schedule
+
+import android.content.Context
+import app.pelletofen.R
+import app.pelletofen.core.backend.StoveException
+import app.pelletofen.core.command.CommandRejected
+import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.schedule.CatchUpPlanner
+import app.pelletofen.core.schedule.Occurrence
+import app.pelletofen.core.schedule.PlannedRun
+import app.pelletofen.core.schedule.ScheduleAction
+import app.pelletofen.core.schedule.ScheduleCalculator
+import app.pelletofen.core.schedule.ScheduleTargets
+import app.pelletofen.core.stove.StoveState
+import app.pelletofen.core.stove.StoveView
+import app.pelletofen.data.db.AppDatabase
+import app.pelletofen.data.db.ExecutionLogEntity
+import app.pelletofen.data.db.ScheduleStateEntity
+import app.pelletofen.data.repo.CommandResult
+import app.pelletofen.data.repo.CommandSource
+import app.pelletofen.data.repo.StoveRepository
+import app.pelletofen.data.settings.NotificationType
+import app.pelletofen.data.settings.SettingsRepository
+import app.pelletofen.notify.Notifier
+import app.pelletofen.util.DebugLog
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Result of a schedule occurrence, stored in the execution log. */
+enum class ExecResult {
+    RUNNING,
+    SUCCESS,
+    ALREADY_SET,
+    PARTIAL,
+    FAILED,
+    UNCONFIRMED,
+    SKIPPED,
+    PAUSED_ALARM,
+    PAUSED_USER,
+    MISSED,
+    SUPERSEDED,
+    RETRY,
+    ;
+
+    val isFinal: Boolean get() = this != RUNNING && this != RETRY
+}
+
+data class RunReport(val executed: Int, val retryPending: Boolean)
+
+/**
+ * Executes due schedule entries. Every occurrence is logged once (unique key), so an action is
+ * never executed twice. Before each action the stove is read: nothing is sent during an alarm,
+ * ON only when the stove allows it, and values that are already set are not written again.
+ * A failed write is not repeated blindly: the next attempt reads first and only sends what is
+ * still missing.
+ */
+@Singleton
+class ScheduleRunner @Inject constructor(
+    private val schedules: ScheduleRepository,
+    private val stoves: StoveRepository,
+    private val settings: SettingsRepository,
+    private val db: AppDatabase,
+    private val notifier: Notifier,
+    private val clock: Clock,
+    private val log: DebugLog,
+    @ApplicationContext private val context: Context,
+) {
+    private val mutex = Mutex()
+
+    suspend fun run(): RunReport = mutex.withLock {
+        var executed = 0
+        var retry = false
+        val demo = settings.current().demoMode
+        val devices = db.devices().all(demo).map { it.key }.toSet()
+        // all devices of the session: the checkpoint is kept even without profiles, so actions of a
+        // newly created profile that were missed while the phone was off are logged as missed
+        for (deviceKey in devices) {
+            val r = runDevice(deviceKey)
+            executed += r.executed
+            retry = retry || r.retryPending
+        }
+        RunReport(executed, retry)
+    }
+
+    private suspend fun runDevice(deviceKey: String): RunReport {
+        val s = settings.current()
+        val now = clock.instant()
+        val window = Duration.ofMinutes(s.catchUpMinutes.coerceAtLeast(MIN_WINDOW_MINUTES).toLong())
+        val set = schedules.load(deviceKey)
+        val checkpoint = db.log().checkpoint(deviceKey)?.let(Instant::ofEpochMilli) ?: now.minus(window)
+        val from = maxOf(checkpoint, now.minus(MAX_LOOKBACK))
+        val due = ScheduleCalculator.occurrences(set, from, now, clock.zone)
+            .filter { db.log().byKey(it.key) == null }
+        // RETRY rows, and RUNNING rows of a run that was killed (process death) are attempted again
+        val retries = db.log().withResult(deviceKey, ExecResult.RETRY.name) +
+            db.log().withResult(deviceKey, ExecResult.RUNNING.name).filter {
+                Duration.between(Instant.ofEpochMilli(it.scheduledAt), now) > STALE_RUNNING
+            }
+        db.log().saveCheckpoint(ScheduleStateEntity(deviceKey, now.toEpochMilli()))
+        if (due.isEmpty() && retries.isEmpty()) return RunReport(0, false)
+
+        if (s.schedulesPaused) {
+            due.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.PAUSED_USER, null) }
+            retries.forEach { db.log().update(it.copy(result = ExecResult.PAUSED_USER.name, executedAt = now.toEpochMilli())) }
+            return RunReport(0, false)
+        }
+
+        val plan = CatchUpPlanner.plan(due, now, window)
+        plan.missed.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.MISSED, null) }
+        plan.superseded.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.SUPERSEDED, null) }
+
+        var executed = 0
+        var retryPending = false
+        // retries of earlier runs first (they are older)
+        for (row in retries) {
+            if (Duration.between(Instant.ofEpochMilli(row.scheduledAt), now) > window) {
+                db.log().update(row.copy(result = ExecResult.FAILED.name, executedAt = now.toEpochMilli(), message = "too late for another attempt"))
+                notifyFailure(row.profileName, row.message)
+                continue
+            }
+            val r = execute(deviceKey, row, ScheduleAction.decode(row.actions))
+            executed++
+            retryPending = retryPending || r == ExecResult.RETRY
+        }
+        for (run in plan.run) {
+            val row = startRow(deviceKey, run) ?: continue
+            val r = execute(deviceKey, row, run.actions)
+            executed++
+            retryPending = retryPending || r == ExecResult.RETRY
+        }
+        return RunReport(executed, retryPending)
+    }
+
+    private suspend fun startRow(deviceKey: String, run: PlannedRun): ExecutionLogEntity? {
+        val o = run.occurrence
+        val row = ExecutionLogEntity(
+            deviceKey = deviceKey,
+            occurrenceKey = o.key,
+            entryId = o.entry.id,
+            profileName = o.profile.name,
+            scheduledAt = o.instant.toEpochMilli(),
+            executedAt = null,
+            actions = ScheduleAction.encode(run.actions),
+            result = ExecResult.RUNNING.name,
+            message = if (run.late) "late" else null,
+        )
+        val id = db.log().insert(row)
+        return if (id == -1L) null else row.copy(id = id)
+    }
+
+    private suspend fun logFinal(deviceKey: String, o: Occurrence, actions: List<ScheduleAction>, result: ExecResult, message: String?) {
+        db.log().insert(
+            ExecutionLogEntity(
+                deviceKey = deviceKey,
+                occurrenceKey = o.key,
+                entryId = o.entry.id,
+                profileName = o.profile.name,
+                scheduledAt = o.instant.toEpochMilli(),
+                executedAt = clock.millis(),
+                actions = ScheduleAction.encode(actions),
+                result = result.name,
+                message = message,
+            ),
+        )
+    }
+
+    private suspend fun execute(deviceKey: String, row: ExecutionLogEntity, actions: List<ScheduleAction>): ExecResult {
+        val attempts = row.attempts + 1
+        suspend fun finish(result: ExecResult, message: String?): ExecResult {
+            val final = if (result == ExecResult.RETRY && attempts >= MAX_ATTEMPTS) ExecResult.FAILED else result
+            db.log().update(row.copy(result = final.name, message = message, attempts = attempts, executedAt = clock.millis()))
+            log.i("schedule ${row.occurrenceKey}: $final ${message ?: ""}")
+            if (final in setOf(ExecResult.FAILED, ExecResult.UNCONFIRMED, ExecResult.PARTIAL, ExecResult.PAUSED_ALARM)) {
+                notifyFailure(row.profileName, message, final == ExecResult.PAUSED_ALARM)
+            }
+            return final
+        }
+
+        val view = try {
+            stoves.refresh(deviceKey)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return finish(ExecResult.RETRY, describe(e))
+        }
+        if (view.alarmActive) return finish(ExecResult.PAUSED_ALARM, view.alarmText ?: view.statusText)
+
+        val targets = ScheduleTargets.resolve(view.reading.map, view.reading)
+        val outcomes = ArrayList<ExecResult>()
+        val messages = ArrayList<String>()
+
+        // 1. setpoints (only those that differ) in one write request
+        val values = actions.mapNotNull { a ->
+            val (type, value) = when (a) {
+                is ScheduleAction.WaterSetpoint -> a.type to a.decimal
+                is ScheduleAction.RoomSetpoint -> a.type to a.decimal
+                is ScheduleAction.PowerLevel -> a.type to a.decimal
+                is ScheduleAction.Power -> return@mapNotNull null
+            }
+            val def = targets.target(type)
+            if (def == null) {
+                outcomes += ExecResult.SKIPPED
+                messages += "$type not supported"
+                return@mapNotNull null
+            }
+            if (view.reading.value(def.key)?.compareTo(value) == 0) {
+                outcomes += ExecResult.ALREADY_SET
+                null
+            } else {
+                StoveCommand.SetValue(def.key, value)
+            }
+        }
+        if (values.isNotEmpty()) {
+            val command = if (values.size == 1) values.single() else StoveCommand.SetValues(values)
+            val (result, message) = outcome(stoves.execute(command, CommandSource.SCHEDULE, deviceKey))
+            outcomes += result
+            message?.let { messages += it }
+        }
+
+        // 2. on/off, only if the current state allows it
+        actions.filterIsInstance<ScheduleAction.Power>().firstOrNull()?.let { power ->
+            val current = stoves.lastView(deviceKey) ?: view
+            outcomes += when {
+                current.alarmActive -> ExecResult.PAUSED_ALARM
+                power.on && current.state.isRunning -> ExecResult.ALREADY_SET
+                !power.on && (current.state == StoveState.OFF || current.state == StoveState.SHUTTING_DOWN) -> ExecResult.ALREADY_SET
+                power.on && !current.canTurnOn -> ExecResult.SKIPPED.also { messages += "on not allowed in state ${current.statusTextEnglish}" }
+                !power.on && !current.canTurnOff -> ExecResult.SKIPPED.also { messages += "off not allowed in state ${current.statusTextEnglish}" }
+                else -> {
+                    val (result, message) = outcome(
+                        stoves.execute(if (power.on) StoveCommand.TurnOn else StoveCommand.TurnOff, CommandSource.SCHEDULE, deviceKey),
+                    )
+                    message?.let { messages += it }
+                    result
+                }
+            }
+        }
+        return finish(combine(outcomes), messages.joinToString("; ").ifBlank { null })
+    }
+
+    private fun outcome(result: CommandResult): Pair<ExecResult, String?> = when (result) {
+        is CommandResult.Confirmed, CommandResult.Accepted -> ExecResult.SUCCESS to null
+        is CommandResult.Unconfirmed -> ExecResult.UNCONFIRMED to "accepted but not confirmed"
+        is CommandResult.Rejected -> when (result.reason.reason) {
+            CommandRejected.Reason.ALARM_ACTIVE -> ExecResult.PAUSED_ALARM
+            CommandRejected.Reason.NOT_ALLOWED_IN_STATE -> ExecResult.SKIPPED
+            else -> ExecResult.FAILED
+        } to result.reason.message
+        // nothing was confirmed: the next attempt reads first and only sends what is still missing
+        is CommandResult.Failed -> ExecResult.RETRY to describe(result.error)
+    }
+
+    private fun combine(outcomes: List<ExecResult>): ExecResult = when {
+        outcomes.isEmpty() -> ExecResult.SKIPPED
+        ExecResult.RETRY in outcomes -> ExecResult.RETRY
+        ExecResult.PAUSED_ALARM in outcomes -> ExecResult.PAUSED_ALARM
+        outcomes.all { it == ExecResult.ALREADY_SET } -> ExecResult.ALREADY_SET
+        outcomes.all { it == ExecResult.SUCCESS || it == ExecResult.ALREADY_SET } -> ExecResult.SUCCESS
+        ExecResult.UNCONFIRMED in outcomes && outcomes.none { it == ExecResult.FAILED } -> ExecResult.UNCONFIRMED
+        outcomes.any { it == ExecResult.SUCCESS || it == ExecResult.ALREADY_SET } -> ExecResult.PARTIAL
+        outcomes.all { it == ExecResult.SKIPPED } -> ExecResult.SKIPPED
+        else -> ExecResult.FAILED
+    }
+
+    private fun describe(e: Throwable): String = when (e) {
+        is StoveException -> e.message ?: e.javaClass.simpleName
+        else -> e.javaClass.simpleName
+    }
+
+    private suspend fun notifyFailure(profile: String, message: String?, alarm: Boolean = false) {
+        val title = context.getString(if (alarm) R.string.notify_schedule_paused_title else R.string.notify_schedule_failed_title)
+        val text = context.getString(if (alarm) R.string.notify_schedule_paused_text else R.string.notify_schedule_failed_text, profile, message ?: "")
+        notifier.notify(NotificationType.SCHEDULE_FAILED, title, text, tag = "schedule", openSchedules = true)
+    }
+
+    /** The view after a schedule run (for tests and the UI). */
+    fun lastView(deviceKey: String): StoveView? = stoves.lastView(deviceKey)
+
+    companion object {
+        const val MAX_ATTEMPTS = 3
+        const val MIN_WINDOW_MINUTES = 5
+        val MAX_LOOKBACK: Duration = Duration.ofHours(48)
+        val STALE_RUNNING: Duration = Duration.ofMinutes(10)
+    }
+}

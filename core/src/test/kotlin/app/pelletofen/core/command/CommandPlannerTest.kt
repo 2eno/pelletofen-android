@@ -78,4 +78,27 @@ class CommandPlannerTest {
         assertEquals(true, CommandPlanner.isConfirmed(StoveCommand.SetValue("power_set", BigDecimal(4)), view(32895 to 4L)))
         assertEquals(false, CommandPlanner.isConfirmed(StoveCommand.SetValue("power_set", BigDecimal(4)), view(32895 to 3L)))
     }
+
+    @Test fun setValuesInOneRequest() {
+        val writes = CommandPlanner.plan(
+            view(),
+            StoveCommand.SetValues(listOf(StoveCommand.SetValue("temp_water_set", BigDecimal(70)), StoveCommand.SetValue("power_set", BigDecimal(2)))),
+        )
+        assertEquals(listOf(32896, 32895), writes.map { it.offset })
+        // one invalid value rejects the whole command
+        assertEquals(
+            CommandRejected.Reason.OUT_OF_RANGE,
+            rejected(
+                view(),
+                StoveCommand.SetValues(listOf(StoveCommand.SetValue("temp_water_set", BigDecimal(70)), StoveCommand.SetValue("power_set", BigDecimal(9)))),
+            ),
+        )
+        assertEquals(
+            CommandRejected.Reason.INVALID,
+            rejected(
+                view(),
+                StoveCommand.SetValues(listOf(StoveCommand.SetValue("power_set", BigDecimal(1)), StoveCommand.SetValue("power_set", BigDecimal(2)))),
+            ),
+        )
+    }
 }

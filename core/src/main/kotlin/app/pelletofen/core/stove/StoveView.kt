@@ -135,22 +135,25 @@ class StoveView(val reading: StoveReading, private val language: String = Regist
         return null
     }
 
-    fun options(def: RegisterDef): List<ValueOption> {
-        val min = def.setMin ?: return emptyList()
-        val max = def.setMax ?: return emptyList()
-        val step = def.step ?: BigDecimal.ONE
-        if (max < min || (max - min) / step > BigDecimal(MAX_OPTIONS)) return emptyList()
-        val names = def.options(language)
-        val result = ArrayList<ValueOption>()
-        var v = min
-        while (v <= max) {
-            result += ValueOption(v, names[v.stripTrailingZeros()] ?: v.stripTrailingZeros().toPlainString())
-            v += step
-        }
-        return result
-    }
+    fun options(def: RegisterDef): List<ValueOption> = optionsWithoutReading(def, language)
 
     companion object {
         const val MAX_OPTIONS = 60
+
+        /** Values within set_min..set_max (by step), named from enc_val. */
+        fun optionsWithoutReading(def: RegisterDef, language: String): List<ValueOption> {
+            val min = def.setMin ?: return emptyList()
+            val max = def.setMax ?: return emptyList()
+            val step = def.step ?: BigDecimal.ONE
+            if (max < min || (max - min).divide(step, 0, java.math.RoundingMode.DOWN) > BigDecimal(MAX_OPTIONS)) return emptyList()
+            val names = def.options(language)
+            val result = ArrayList<ValueOption>()
+            var v = min
+            while (v <= max) {
+                result += ValueOption(v, names[v.stripTrailingZeros()] ?: v.stripTrailingZeros().toPlainString())
+                v += step
+            }
+            return result
+        }
     }
 }

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "3bc3eef9f8e1e983e6fe14c9f5becae5",
+    "identityHash": "99b4979d3cba4d9a4ba6a1953aa13125",
     "entities": [
       {
         "tableName": "device",
@@ -651,11 +651,35 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_debug_log_timestamp` ON `${TABLE_NAME}` (`timestamp`)"
           }
         ]
+      },
+      {
+        "tableName": "schedule_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`deviceKey` TEXT NOT NULL, `checkpoint` INTEGER NOT NULL, PRIMARY KEY(`deviceKey`))",
+        "fields": [
+          {
+            "fieldPath": "deviceKey",
+            "columnName": "deviceKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkpoint",
+            "columnName": "checkpoint",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "deviceKey"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3bc3eef9f8e1e983e6fe14c9f5becae5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '99b4979d3cba4d9a4ba6a1953aa13125')"
     ]
   }
 }

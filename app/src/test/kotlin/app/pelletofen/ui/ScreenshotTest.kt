@@ -2,7 +2,9 @@ package app.pelletofen.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import app.pelletofen.core.command.StoveCommand
 import app.pelletofen.data.repo.CommandProgress
 import app.pelletofen.data.settings.ThemeMode
@@ -99,6 +101,43 @@ class ScreenshotTest {
         compose.setContent { PelletTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) { app.pelletofen.ui.stove.RegisterBrowserScreen(null, {}, vm) } }
         compose.waitReal { vm.state.value.stove.map != null }
         compose.onRoot().captureRoboImage("screenshots/register_browser.png")
+        graph.close()
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1500dp-xhdpi")
+    fun schedules() {
+        val (graph, _) = demoGraph()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(graph.context)
+        val key = graph.repository.state.selectedKey!!
+        kotlinx.coroutines.runBlocking {
+            val workday = graph.schedules.addProfile(key, "Werktag")
+            val weekend = graph.schedules.addProfile(key, "Wochenende")
+            graph.schedules.addProfile(key, "Urlaub", active = false)
+            val wd = java.time.DayOfWeek.entries.take(5).toSet()
+            val we = setOf(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY)
+            fun e(p: Long, d: Set<java.time.DayOfWeek>, t: String, vararg a: app.pelletofen.core.schedule.ScheduleAction) =
+                app.pelletofen.core.schedule.ScheduleEntry(0, p, d, java.time.LocalTime.parse(t), a.toList())
+            val on = app.pelletofen.core.schedule.ScheduleAction.Power(true)
+            val off = app.pelletofen.core.schedule.ScheduleAction.Power(false)
+            graph.schedules.saveEntry(e(workday, wd, "05:30", on, app.pelletofen.core.schedule.ScheduleAction.WaterSetpoint(BigDecimal(70))))
+            graph.schedules.saveEntry(e(workday, wd, "08:00", off))
+            graph.schedules.saveEntry(e(workday, wd, "16:00", on, app.pelletofen.core.schedule.ScheduleAction.PowerLevel(BigDecimal(3))))
+            graph.schedules.saveEntry(e(workday, wd, "22:00", off))
+            graph.schedules.saveEntry(e(weekend, we, "07:30", on, app.pelletofen.core.schedule.ScheduleAction.WaterSetpoint(BigDecimal(65))))
+            graph.schedules.saveEntry(e(weekend, we, "23:00", off))
+        }
+        val alarms = app.pelletofen.work.AlarmScheduler(graph.context, graph.schedules, graph.settings, graph.db, graph.clock, graph.log)
+        val work = app.pelletofen.work.WorkScheduler(graph.context, graph.settings, graph.schedules, graph.scope)
+        val vm = app.pelletofen.ui.schedule.SchedulesViewModel(
+            graph.repository, graph.schedules, graph.settings, graph.db, alarms, work, graph.notifier, graph.clock, graph.context,
+        )
+        compose.setContent { PelletTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) { app.pelletofen.ui.schedule.SchedulesScreen({ _, _ -> }, vm) } }
+        compose.waitReal { vm.state.value.set.entries.size == 6 && vm.state.value.targets != null }
+        compose.onRoot().captureRoboImage("screenshots/schedules_profiles.png")
+        compose.onNodeWithText("Woche").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/schedules_week.png")
         graph.close()
     }
 }

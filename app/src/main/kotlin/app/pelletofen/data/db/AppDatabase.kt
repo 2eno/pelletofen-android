@@ -168,6 +168,15 @@ interface LogDao {
     @Query("SELECT * FROM execution_log WHERE result = :result")
     suspend fun withResult(result: String): List<ExecutionLogEntity>
 
+    @Query("SELECT * FROM execution_log WHERE deviceKey = :deviceKey AND result = :result")
+    suspend fun withResult(deviceKey: String, result: String): List<ExecutionLogEntity>
+
+    @Query("SELECT checkpoint FROM schedule_state WHERE deviceKey = :deviceKey")
+    suspend fun checkpoint(deviceKey: String): Long?
+
+    @Upsert
+    suspend fun saveCheckpoint(state: ScheduleStateEntity)
+
     @Query("DELETE FROM execution_log WHERE scheduledAt < :before")
     suspend fun deleteOlderThan(before: Long)
 
@@ -212,6 +221,7 @@ interface DebugLogDao {
         EepromWriteEntity::class,
         AlertStateEntity::class,
         DebugLogEntity::class,
+        ScheduleStateEntity::class,
     ],
     version = 1,
     exportSchema = true,

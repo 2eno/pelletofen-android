@@ -65,6 +65,7 @@ fun commandLabel(command: StoveCommand, unit: TemperatureUnit): String = when (c
     StoveCommand.TurnOn -> stringResource(R.string.action_turn_on)
     StoveCommand.TurnOff -> stringResource(R.string.action_turn_off)
     is StoveCommand.SetClock -> stringResource(R.string.cmd_clock)
+    is StoveCommand.SetValues -> command.values.map { commandLabel(it, unit) }.joinToString(", ")
     is StoveCommand.SetValue -> when {
         command.key.startsWith("temp_") -> stringResource(R.string.cmd_setpoint, Units.temperature(command.value, unit))
         command.key == StoveKeys.POWER_SET || command.key == StoveKeys.POWER_WOOD_SET ->

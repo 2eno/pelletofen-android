@@ -34,7 +34,7 @@ class StoveSettingsTest {
     private lateinit var graph: TestGraph
     private lateinit var vm: StoveSettingsViewModel
 
-    @Before fun setUp() = runBlocking {
+    @Before fun setUp() = runBlocking<Unit> {
         graph = TestGraph()
         graph.session.startDemo()
         val start = System.currentTimeMillis()

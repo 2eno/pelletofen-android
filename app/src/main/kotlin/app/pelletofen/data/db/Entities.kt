@@ -162,3 +162,10 @@ data class DebugLogEntity(
     val level: String,
     val message: String,
 )
+
+/** Last point in time up to which the schedules of a device were evaluated. */
+@Entity(tableName = "schedule_state")
+data class ScheduleStateEntity(
+    @PrimaryKey val deviceKey: String,
+    val checkpoint: Long,
+)

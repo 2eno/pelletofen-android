@@ -1,0 +1,205 @@
+package app.pelletofen.schedule
+
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.pelletofen.MutableClock
+import app.pelletofen.TestGraph
+import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.schedule.ScheduleAction
+import app.pelletofen.core.schedule.ScheduleEntry
+import app.pelletofen.core.stove.StoveState
+import app.pelletofen.data.schedule.ExecResult
+import java.math.BigDecimal
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class ScheduleRunnerTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+
+    // Monday 2026-11-30 05:50 local
+    private val clock = MutableClock(LocalDateTime.parse("2026-11-30T05:50").atZone(zone).toInstant(), zone)
+    private lateinit var graph: TestGraph
+    private lateinit var deviceKey: String
+    private val workdays = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)
+
+    @Before fun setUp() = runBlocking<Unit> {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        graph = TestGraph(clock = clock)
+        graph.notifier.createChannels()
+        graph.session.startDemo()
+        withTimeout(10_000) { while (graph.repository.state.devices.isEmpty()) delay(10) }
+        deviceKey = graph.repository.state.selectedKey!!
+        graph.repository.refresh(deviceKey)
+        // the first run only sets the checkpoint
+        graph.runner.run()
+    }
+
+    @After fun tearDown() = graph.close()
+
+    private suspend fun addEntry(time: String, vararg actions: ScheduleAction): Long {
+        val profile = graph.schedules.addProfile(deviceKey, "Werktag")
+        return graph.schedules.saveEntry(ScheduleEntry(0, profile, workdays, LocalTime.parse(time), actions.toList()))
+    }
+
+    private fun at(time: String) {
+        clock.now = LocalDateTime.parse("2026-11-30T$time").atZone(zone).toInstant()
+    }
+
+    private suspend fun log() = graph.db.log().recent(deviceKey)
+
+    private suspend fun eepromWrites() = graph.db.log().eepromSince(deviceKey, 0).size
+
+    private suspend fun view() = graph.repository.refresh(deviceKey)
+
+    private fun notifications() = shadowOf(graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
+
+    @Test fun executesOnTimeAndOnlyOnce() = runBlocking<Unit> {
+        addEntry("06:00", ScheduleAction.Power(true), ScheduleAction.WaterSetpoint(BigDecimal(70)), ScheduleAction.PowerLevel(BigDecimal(4)))
+        at("06:00:20")
+        val report = graph.runner.run()
+        assertEquals(1, report.executed)
+        val row = log().single()
+        assertEquals(ExecResult.SUCCESS.name, row.result, row.message)
+        assertEquals("${row.entryId}@2026-11-30T06:00", row.occurrenceKey)
+        val v = view()
+        assertEquals(StoveState.STARTING, v.state)
+        assertEquals(0, BigDecimal(70).compareTo(v.waterSetpoint?.value))
+        assertEquals(0, BigDecimal(4).compareTo(v.powerLevel))
+        // setpoint and power level in one write request = one EEPROM command
+        assertEquals(1, eepromWrites())
+        at("06:05")
+        assertEquals(0, graph.runner.run().executed)
+        assertEquals(1, log().size)
+        assertEquals(1, eepromWrites())
+    }
+
+    @Test fun valuesAlreadySetAreNotWrittenAgain() = runBlocking<Unit> {
+        addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(65)), ScheduleAction.Power(false))
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(ExecResult.ALREADY_SET.name, log().single().result)
+        assertEquals(0, eepromWrites())
+    }
+
+    @Test fun alarmPausesAndNotifies() = runBlocking<Unit> {
+        addEntry("06:00", ScheduleAction.Power(true))
+        graph.demo.triggerAlarm(graph.repository.state.selected!!, 2)
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(ExecResult.PAUSED_ALARM.name, log().single().result)
+        assertEquals(StoveState.ALARM, view().state)
+        assertTrue(notifications().any { it.extras.getString("android.title") == "Zeitplan pausiert wegen Alarm" })
+    }
+
+    @Test fun missedActionsBeyondWindowAreLoggedNotExecuted() = runBlocking<Unit> {
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        addEntry("06:00", ScheduleAction.Power(true))
+        at("06:45")
+        graph.runner.run()
+        assertEquals(ExecResult.MISSED.name, log().single().result)
+        assertEquals(StoveState.OFF, view().state)
+    }
+
+    @Test fun missedActionsWithinWindowAreCaughtUpOnce() = runBlocking<Unit> {
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        addEntry("06:00", ScheduleAction.Power(true))
+        at("06:20")
+        graph.runner.run()
+        val row = log().single()
+        assertEquals(ExecResult.SUCCESS.name, row.result)
+        assertEquals(StoveState.STARTING, view().state)
+    }
+
+    @Test fun offlineIsRetriedWithFreshRead() = runBlocking<Unit> {
+        addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        graph.demo.offline = true
+        at("06:00:10")
+        val first = graph.runner.run()
+        assertTrue(first.retryPending)
+        assertEquals(ExecResult.RETRY.name, log().single().result)
+        graph.demo.offline = false
+        at("06:01")
+        graph.runner.run()
+        val row = log().single()
+        assertEquals(ExecResult.SUCCESS.name, row.result)
+        assertEquals(2, row.attempts)
+        assertEquals(1, eepromWrites())
+    }
+
+    @Test fun retriesGiveUpAfterMaxAttempts() = runBlocking<Unit> {
+        addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        graph.demo.offline = true
+        listOf("06:00:10", "06:01", "06:02", "06:03").forEach {
+            at(it)
+            graph.runner.run()
+        }
+        assertEquals(ExecResult.FAILED.name, log().single().result)
+        assertTrue(notifications().any { it.extras.getString("android.title") == "Zeitplan-Aktion fehlgeschlagen" })
+    }
+
+    @Test fun pausedByUser() = runBlocking<Unit> {
+        graph.settings.update { it.copy(schedulesPaused = true) }
+        addEntry("06:00", ScheduleAction.Power(true))
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(ExecResult.PAUSED_USER.name, log().single().result)
+        assertEquals(StoveState.OFF, view().state)
+    }
+
+    @Test fun onNotAllowedDuringFinalCleaning() = runBlocking<Unit> {
+        graph.repository.execute(StoveCommand.TurnOn, deviceKey = deviceKey, awaitConfirmation = true)
+        clock.advance(Duration.ofMinutes(2))
+        graph.repository.execute(StoveCommand.TurnOff, deviceKey = deviceKey, awaitConfirmation = true)
+        assertEquals(StoveState.SHUTTING_DOWN, view().state)
+        addEntry("06:00", ScheduleAction.Power(true))
+        at("05:52:05")
+        // entry time moved to "now" for this case
+        graph.schedules.saveEntry(graph.schedules.load(deviceKey).entries.single().copy(time = LocalTime.of(5, 52)))
+        graph.runner.run()
+        assertEquals(ExecResult.SKIPPED.name, log().single().result)
+    }
+
+    @Test fun skipTodayException() = runBlocking<Unit> {
+        addEntry("06:00", ScheduleAction.Power(true))
+        assertTrue(graph.schedules.toggleSkipDay(deviceKey, clock.now.atZone(zone).toLocalDate()))
+        at("06:00:10")
+        assertEquals(0, graph.runner.run().executed)
+        assertTrue(log().isEmpty())
+    }
+
+    @Test fun alertNotificationsAreSentOnce() = runBlocking<Unit> {
+        val device = graph.repository.state.selected!!
+        graph.demo.setPelletReserve(device, true)
+        view()
+        view()
+        graph.demo.triggerAlarm(device, 2)
+        view()
+        view()
+        val titles = notifications().map { it.extras.getString("android.title") }
+        assertEquals(1, titles.count { it == "Pellets knapp: Demo-Ofen" })
+        assertEquals(1, titles.count { it == "Zündung fehlgeschlagen: Demo-Ofen" })
+        graph.demo.offline = true
+        runCatching { view() }
+        runCatching { view() }
+        runCatching { view() }
+        assertEquals(1, notifications().count { it.extras.getString("android.title") == "Ofen offline: Demo-Ofen" })
+    }
+}
