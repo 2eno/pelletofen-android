@@ -46,11 +46,16 @@ object Units {
 
     const val H2O = "H2O"
 
-    /** Value with the unit of the register (°C registers converted). */
-    fun value(def: RegisterDef?, value: BigDecimal?, unit: TemperatureUnit): String {
+    /**
+     * Value as the stove shows it: clear text from `enc_val` if the map has one for this value
+     * (e.g. "t-E"), "H2O" for the room setpoint 40.5, otherwise the number with unit. Temperature
+     * registers are recognised by `is_temperature` (maps often have only "{0}" as format string).
+     */
+    fun value(def: RegisterDef?, value: BigDecimal?, unit: TemperatureUnit, lang: String = RegisterDef.FALLBACK_LANGUAGE): String {
         if (value == null) return "–"
-        if (def != null && StoveKeys.isRoomSetpoint(def.key) && def.unit?.contains("°") == true) return roomSetpoint(value, unit)
-        if (def != null && def.unit?.contains("°") == true) return temperature(value, unit)
+        def?.describe(value, lang)?.let { return it }
+        if (def != null && StoveKeys.isRoomSetpoint(def.key)) return roomSetpoint(value, unit)
+        if (def != null && (def.isTemperature || def.unit?.contains("°") == true)) return temperature(value, unit)
         val text = value.setScale(2, RoundingMode.HALF_UP).toPlainNumber()
         return def?.unit?.let { "$text $it" } ?: text
     }

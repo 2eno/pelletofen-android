@@ -1,6 +1,8 @@
 package app.pelletofen.ui
 
 import app.pelletofen.core.demo.DemoStove
+import app.pelletofen.core.register.EncodedValue
+import app.pelletofen.core.register.RegisterDef
 import app.pelletofen.core.stove.StoveKeys
 import app.pelletofen.data.settings.TemperatureUnit
 import app.pelletofen.ui.components.Units
@@ -36,5 +38,31 @@ class H2oDisplayTest {
         assertTrue(StoveKeys.isRoomSetpoint("temp_air2_set"))
         assertFalse(StoveKeys.isRoomSetpoint("temp_air_get"))
         assertFalse(StoveKeys.isRoomSetpoint("temp_water_set"))
+    }
+
+    /** Like temp_air_set of the owner's stove: format "{0}", formula #/2, 6..40, "t-E" for 5 and 5.5. */
+    private val ownerRoomSet = RegisterDef(
+        key = "temp_air_set",
+        offset = 32893,
+        mask = 255,
+        formula = "#/2",
+        formulaInverse = "#*2",
+        setMin = BigDecimal(6),
+        setMax = BigDecimal(40),
+        step = BigDecimal("0.5"),
+        formatString = "{0}",
+        encVal = listOf(EncodedValue("ENG", BigDecimal(5), "t-E"), EncodedValue("ENG", BigDecimal("5.5"), "t-E")),
+        isTemperatureFlag = true,
+    )
+    private val ownerWaterSet = RegisterDef(key = "temp_water_set", offset = 32896, formatString = "{0}", isTemperatureFlag = true)
+
+    @Test fun ownerStoveRegistersWithoutUnitInFormatString() {
+        assertEquals("H2O", Units.value(ownerRoomSet, BigDecimal("40.5"), TemperatureUnit.CELSIUS))
+        assertEquals("21.5 °C", Units.value(ownerRoomSet, BigDecimal("21.5"), TemperatureUnit.CELSIUS))
+        assertEquals("40 °C", Units.value(ownerRoomSet, BigDecimal(40), TemperatureUnit.CELSIUS))
+        assertEquals("t-E", Units.value(ownerRoomSet, BigDecimal("5.5"), TemperatureUnit.CELSIUS))
+        // is_temperature makes "{0}" registers show °C / °F
+        assertEquals("65 °C", Units.value(ownerWaterSet, BigDecimal(65), TemperatureUnit.CELSIUS))
+        assertEquals("149 °F", Units.value(ownerWaterSet, BigDecimal(65), TemperatureUnit.FAHRENHEIT))
     }
 }

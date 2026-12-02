@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import app.pelletofen.core.backend.StoveException
 import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.register.StoveReading
+import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.repo.CommandProgress
 import app.pelletofen.data.settings.AppSettings
 import app.pelletofen.ui.dashboard.DashboardActions
@@ -161,5 +163,17 @@ class DashboardTest {
     @Test fun fahrenheitDisplay() {
         show(DashboardUi(Fixtures.state(), AppSettings(temperatureUnit = app.pelletofen.data.settings.TemperatureUnit.FAHRENHEIT)))
         compose.onNodeWithText("Soll: 149 °F").assertExists()
+    }
+
+    @Test fun roomSetpointH2oIsShownWithHint() {
+        val base = Fixtures.view()
+        val room = base.reading.map["temp_air_set"]!!
+        val raw = HashMap(base.reading.raw).apply { put(room.offset, 81L) } // 40.5 °C
+        val view = StoveView(StoveReading(base.reading.map, raw, base.reading.timestamp), "GER")
+        show(DashboardUi(Fixtures.state(view)))
+        scrollTo("room_h2o_hint")
+        compose.onNodeWithText("Soll: H2O").assertExists()
+        compose.onNodeWithTag("room_h2o_hint").assertExists()
+        compose.onNodeWithTag("room_draft").assertTextContains("H2O")
     }
 }

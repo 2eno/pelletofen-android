@@ -373,4 +373,5 @@
     <string name="history_col_state">State</string>
     <string name="history_col_water">Water act./set</string>
     <string name="history_col_room">Room act./set</string>
+    <string name="dash_h2o_hint">H2O is set on the stove. The register map allows the app to send at most %1$s, so H2O can only be set on the stove.</string>
 </resources>

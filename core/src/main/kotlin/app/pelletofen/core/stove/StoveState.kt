@@ -17,9 +17,11 @@ enum class StoveState {
 }
 
 /**
- * Classifies the status from its English clear text (`enc_val`, the register map is the source
- * of truth). The status codes differ between register maps, so the number is only used when the
- * map has no text.
+ * Classifies the status from its clear text (`enc_val`, the register map is the source of truth).
+ * The Italian text is used first: it is the manufacturer's own language and consistent in all
+ * known maps, while English translations contain errors (e.g. "START" for off and "OFF" for
+ * stand-by in the owner's NEW YORK map, which made the app skip scheduled on/off commands).
+ * The status codes differ between register maps, so the number is only used without text.
  */
 object StatusClassifier {
     private val alarmWords = listOf("ALARM", "ALLARM", "MEM.ALM", "MEM ALM", "ALM", "BLOCK", "ERROR", "FAULT")
@@ -29,7 +31,31 @@ object StatusClassifier {
     private val startWords = listOf("START", "IGNITION", "LIGHT", "LOAD", "CHECK", "CONTROL", "FLAME", "WAIT", "PREP", "TEST", "ACCENSIONE")
     private val heatWords = listOf("WORK", "CLEAN", "MODUL", "RUN", "ON", "HEAT", "POWER", "LAVORO").map { Regex("\\b$it") }
 
-    fun classify(code: BigDecimal?, englishText: String?): StoveState {
+    private val itaAlarm = listOf("ALLARM", "ALARM", "MEM.ALM", "BLOCCO", "ERRORE")
+    private val itaShutdown = listOf("FINALE", "SPEGNIMENTO")
+    private val itaIdle = listOf("STAND", "ECO", "RIAVVIO", "RAFFRED", "MODULAZIONE")
+    private val itaOff = setOf("SPENTO", "SPENTA", "OFF", "ARRESTO", "-")
+    private val itaHeat = listOf("LAVORO", "BRACIERE", "BRACERE", "PULIZIA", "P. BRAC")
+    private val itaStart = listOf("ACCEN", "ATTESA", "AVVIO", "CARIC", "CHECK", "CONTROLLO", "FIAMMA", "FUOCO", "PREP", "PROVA", "STABILIZZ", "START")
+
+    /** Italian text first, then English, then the code. */
+    fun classify(code: BigDecimal?, englishText: String?, italianText: String? = null): StoveState {
+        val italian = italianText?.trim()?.uppercase()?.takeIf { it.isNotEmpty() && it != code?.toPlainString() }
+        val fromItalian = italian?.let(::classifyItalian) ?: StoveState.UNKNOWN
+        return if (fromItalian != StoveState.UNKNOWN) fromItalian else classifyEnglish(code, englishText)
+    }
+
+    private fun classifyItalian(text: String): StoveState = when {
+        itaAlarm.any { text.contains(it) } -> StoveState.ALARM
+        itaShutdown.any { text.contains(it) } -> StoveState.SHUTTING_DOWN
+        itaIdle.any { text.contains(it) } -> StoveState.IDLE
+        text in itaOff -> StoveState.OFF
+        text == "ON" || itaHeat.any { text.contains(it) } -> StoveState.HEATING
+        itaStart.any { text.contains(it) } -> StoveState.STARTING
+        else -> StoveState.UNKNOWN
+    }
+
+    private fun classifyEnglish(code: BigDecimal?, englishText: String?): StoveState {
         val text = englishText?.trim()?.uppercase()?.takeIf { it.isNotEmpty() && it != code?.toPlainString() }
         if (text == null) return classifyCode(code)
         return when {

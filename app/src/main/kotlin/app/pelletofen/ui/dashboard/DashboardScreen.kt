@@ -360,6 +360,14 @@ private fun SetpointEditor(setpoint: TemperatureValue, unit: TemperatureUnit, co
     val current = setpoint.value ?: return
     val busy = command != null && !command.isFinished
     Text(stringResource(R.string.dash_setpoint, Units.value(setpoint.def, current, unit)), style = MaterialTheme.typography.bodyLarge)
+    if (StoveKeys.isRoomSetpoint(setpoint.key) && current.compareTo(StoveKeys.H2O_ROOM_SETPOINT) == 0) {
+        val max = setpoint.def.setMax?.let { Units.temperature(it, unit) } ?: "–"
+        Text(
+            stringResource(R.string.dash_h2o_hint, max),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("${tag}_h2o_hint"),
+        )
+    }
     NumberEditor(setpoint.def, current, unit, busy, tag) { actions.setValue(setpoint.key, it) }
 }
 

@@ -30,9 +30,10 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 - Ein/Aus mit Bestätigungsdialog und Fortschritt „Befehl wird gesendet … bestätigt“. Die Schaltfläche
   erscheint nur, wenn die Registerkarte Ein bzw. Aus im aktuellen Zustand erlaubt
   (`status_managed_on_enable` / `status_managed_off_enable`). Bei Alarm ist Einschalten gesperrt.
-- Raum-Soll von 40,5 °C wird wie am Ofendisplay als „H2O“ angezeigt (Dashboard, Zeitplan, Verlauf).
-  Der Wert stammt aus der Angabe des Besitzers, die Registerkarte nennt ihn nicht; ob 40,5 °C bei
-  jedem Ofen dieser Wert ist, ist unbestätigt.
+- Raum-Soll von 40,5 °C wird wie am Ofendisplay als „H2O“ angezeigt (Dashboard, Zeitplan, Verlauf),
+  mit Hinweis in der Raum-Karte. Setzen lässt sich H2O nur am Ofen: Die Registerkarte erlaubt
+  höchstens `set_max` (beim NEW YORK 40 °C), und die App schreibt nie außerhalb der Grenzen.
+  Werte-Texte der Registerkarte (z. B. „t-E“) werden statt der Zahl angezeigt.
 - Wasser-Ist und Wasser-Soll (−/+ und Slider, Schrittweite aus `step`, Grenzen aus `set_min`/`set_max`).
   Der Sollwert wird erst mit „Übernehmen“ gesendet, damit nicht jede Slider-Bewegung einen Schreibbefehl auslöst.
 - Leistungsstufe als Segmentauswahl mit Namen aus `enc_val`, Abgastemperatur, reale Leistung,
@@ -166,8 +167,8 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew ktlintCheck detekt :app:lintDebug                  # Stil und statische Analyse
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
-Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 126 Tests im Kern,
-22 Cloud-Tests (MockWebServer), 64 App-Tests.
+Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 131 Tests im Kern,
+22 Cloud-Tests (MockWebServer), 66 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
@@ -213,8 +214,10 @@ Erst wenn alle Tests grün sind, und in dieser Reihenfolge:
 - **BCD-Dekodierung beim Lesen von `is_hex`-Registern** (z. B. Rohwert 0x11 = Monat 11) ist aus den
   Daten der Home-Assistant-Fixtures abgeleitet. Die Referenzimplementierungen dekodieren das beim
   Lesen nicht.
-- **Statusfarben** werden aus dem englischen Klartext von `status_get` abgeleitet. Unbekannte Texte
-  erscheinen als „Unbekannt“ (grau).
+- **Zustandserkennung** (Farben, Zeitplan-Prüfungen, Bestätigung von Ein/Aus) nutzt zuerst den
+  italienischen Klartext von `status_get`, dann den englischen. Grund: Englische Übersetzungen sind
+  teils falsch (NEW YORK: „START“ für aus, „OFF“ für Stand-by), dadurch hätte ein Zeitplan „Ein“ im
+  Zustand aus und „Aus“ im Stand-by übersprungen. Unbekannte Texte erscheinen als „Unbekannt“ (grau).
 - **Zeitpläne laufen auf dem Handy.** Ist es aus, ohne Netz oder beendet der Hersteller-Energiesparer
   die App, werden Aktionen nachgeholt oder als „verpasst“ protokolliert. Für Betrieb ohne Handy gibt
   es den Export als Regelvorlage und die Zeitschaltuhr des Ofens.

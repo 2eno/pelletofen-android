@@ -397,4 +397,5 @@
     <string name="history_col_state">Zustand</string>
     <string name="history_col_water">Wasser Ist/Soll</string>
     <string name="history_col_room">Raum Ist/Soll</string>
+    <string name="dash_h2o_hint">H2O ist am Ofen eingestellt. Die App darf laut Registerkarte höchstens %1$s senden, H2O lässt sich deshalb nur am Ofen einstellen.</string>
 </resources>

@@ -52,7 +52,9 @@ class StoveView(val reading: StoveReading, private val language: String = Regist
     val statusCode: BigDecimal? = reading.value(StoveKeys.STATUS)
     val statusTextEnglish: String? = reading.description(StoveKeys.STATUS, RegisterDef.FALLBACK_LANGUAGE)
     val statusText: String? = reading.description(StoveKeys.STATUS, language) ?: statusCode?.toPlainString()
-    val state: StoveState = if (StoveKeys.STATUS in map) StatusClassifier.classify(statusCode, statusTextEnglish) else StoveState.UNKNOWN
+    private val statusTextItalian: String? = reading.description(StoveKeys.STATUS, "ITA")
+    val state: StoveState =
+        if (StoveKeys.STATUS in map) StatusClassifier.classify(statusCode, statusTextEnglish, statusTextItalian) else StoveState.UNKNOWN
 
     val alarmCode: BigDecimal? = reading.value(StoveKeys.ALARMS)
 
