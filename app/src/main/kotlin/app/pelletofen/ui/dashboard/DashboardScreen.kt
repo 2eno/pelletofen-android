@@ -359,7 +359,7 @@ private fun TemperatureCard(
 private fun SetpointEditor(setpoint: TemperatureValue, unit: TemperatureUnit, command: CommandProgress?, actions: DashboardActions, tag: String) {
     val current = setpoint.value ?: return
     val busy = command != null && !command.isFinished
-    Text(stringResource(R.string.dash_setpoint, Units.temperature(current, unit)), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(R.string.dash_setpoint, Units.value(setpoint.def, current, unit)), style = MaterialTheme.typography.bodyLarge)
     NumberEditor(setpoint.def, current, unit, busy, tag) { actions.setValue(setpoint.key, it) }
 }
 

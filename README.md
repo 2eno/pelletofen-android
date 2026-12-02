@@ -30,6 +30,9 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 - Ein/Aus mit Bestätigungsdialog und Fortschritt „Befehl wird gesendet … bestätigt“. Die Schaltfläche
   erscheint nur, wenn die Registerkarte Ein bzw. Aus im aktuellen Zustand erlaubt
   (`status_managed_on_enable` / `status_managed_off_enable`). Bei Alarm ist Einschalten gesperrt.
+- Raum-Soll von 40,5 °C wird wie am Ofendisplay als „H2O“ angezeigt (Dashboard, Zeitplan, Verlauf).
+  Der Wert stammt aus der Angabe des Besitzers, die Registerkarte nennt ihn nicht; ob 40,5 °C bei
+  jedem Ofen dieser Wert ist, ist unbestätigt.
 - Wasser-Ist und Wasser-Soll (−/+ und Slider, Schrittweite aus `step`, Grenzen aus `set_min`/`set_max`).
   Der Sollwert wird erst mit „Übernehmen“ gesendet, damit nicht jede Slider-Bewegung einen Schreibbefehl auslöst.
 - Leistungsstufe als Segmentauswahl mit Namen aus `enc_val`, Abgastemperatur, reale Leistung,
@@ -164,7 +167,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 126 Tests im Kern,
-22 Cloud-Tests (MockWebServer), 61 App-Tests.
+22 Cloud-Tests (MockWebServer), 64 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|

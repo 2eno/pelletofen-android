@@ -56,7 +56,7 @@ fun daysLabel(days: Set<DayOfWeek>): String {
 fun actionLabel(action: ScheduleAction, unit: TemperatureUnit, targets: ScheduleTargets?, language: String): String = when (action) {
     is ScheduleAction.Power -> stringResource(if (action.on) R.string.action_on_short else R.string.action_off_short)
     is ScheduleAction.WaterSetpoint -> stringResource(R.string.action_water_short, Units.temperature(action.decimal, unit))
-    is ScheduleAction.RoomSetpoint -> stringResource(R.string.action_room_short, Units.temperature(action.decimal, unit))
+    is ScheduleAction.RoomSetpoint -> stringResource(R.string.action_room_short, Units.roomSetpoint(action.decimal, unit))
     is ScheduleAction.PowerLevel -> stringResource(
         R.string.action_level_short,
         targets?.power?.describe(action.decimal, language) ?: action.decimal.stripTrailingZeros().toPlainString(),

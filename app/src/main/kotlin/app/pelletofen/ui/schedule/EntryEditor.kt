@@ -330,6 +330,7 @@ fun EntryEditorContent(
                             default = ui.view?.roomSetpoint?.value,
                             unit = unit,
                             tag = "room",
+                            h2oSpecial = true,
                         ) { v -> onUpdate { it.copy(room = v) } }
                     }
                 }
@@ -433,8 +434,10 @@ private fun ValueAction(
     default: BigDecimal?,
     unit: TemperatureUnit,
     tag: String,
+    h2oSpecial: Boolean = false,
     onChange: (BigDecimal?) -> Unit,
 ) {
+    fun show(v: BigDecimal) = if (h2oSpecial) Units.roomSetpoint(v, unit) else Units.temperature(v, unit)
     val min = def?.setMin
     val max = def?.setMax
     val step = def?.step ?: BigDecimal.ONE
@@ -455,7 +458,7 @@ private fun ValueAction(
             }, enabled = min == null || value > min, modifier = Modifier.testTag("${tag}_minus")) {
                 Text("−")
             }
-            Text(Units.temperature(value, unit), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("${tag}_value"))
+            Text(show(value), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("${tag}_value"))
             OutlinedButton(onClick = {
                 onChange((value + step).coerce(min, max))
             }, enabled = max == null || value < max, modifier = Modifier.testTag("${tag}_plus")) {
@@ -463,7 +466,7 @@ private fun ValueAction(
             }
         }
         if (min != null && max != null) {
-            Text(stringResource(R.string.dash_range, Units.temperature(min, unit), Units.temperature(max, unit)), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.dash_range, show(min), show(max)), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

@@ -29,6 +29,11 @@ object StoveKeys {
         "ore_service_get",
     )
 
+    /** The stove shows "H2O" instead of a number when the room setpoint is 40.5 °C (as reported by the owner). */
+    val H2O_ROOM_SETPOINT: BigDecimal = BigDecimal("40.5")
+
+    fun isRoomSetpoint(key: String) = AIR_VARIANTS.any { key == "temp_${it}_set" }
+
     /** Fallback on/off values if the map has no clear text for status_managed_get. */
     val ON_FALLBACK: BigDecimal = BigDecimal(85)
     val OFF_FALLBACK: BigDecimal = BigDecimal(170)

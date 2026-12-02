@@ -8,6 +8,7 @@ import app.pelletofen.core.backend.StoveException
 import app.pelletofen.core.command.CommandRejected
 import app.pelletofen.core.formula.toPlainNumber
 import app.pelletofen.core.register.RegisterDef
+import app.pelletofen.core.stove.StoveKeys
 import app.pelletofen.core.stove.StoveState
 import app.pelletofen.data.settings.TemperatureUnit
 import app.pelletofen.ui.theme.LocalStatusColors
@@ -39,9 +40,16 @@ object Units {
         return "$v ${symbol(unit)}"
     }
 
+    /** Room setpoint in °C; the stove's special value 40.5 °C is shown as "H2O" like on the stove display. */
+    fun roomSetpoint(celsius: BigDecimal?, unit: TemperatureUnit): String =
+        if (celsius != null && celsius.compareTo(StoveKeys.H2O_ROOM_SETPOINT) == 0) H2O else temperature(celsius, unit)
+
+    const val H2O = "H2O"
+
     /** Value with the unit of the register (°C registers converted). */
     fun value(def: RegisterDef?, value: BigDecimal?, unit: TemperatureUnit): String {
         if (value == null) return "–"
+        if (def != null && StoveKeys.isRoomSetpoint(def.key) && def.unit?.contains("°") == true) return roomSetpoint(value, unit)
         if (def != null && def.unit?.contains("°") == true) return temperature(value, unit)
         val text = value.setScale(2, RoundingMode.HALF_UP).toPlainNumber()
         return def?.unit?.let { "$text $it" } ?: text

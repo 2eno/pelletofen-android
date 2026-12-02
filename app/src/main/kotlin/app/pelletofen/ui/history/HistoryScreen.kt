@@ -315,7 +315,13 @@ private fun HistoryTable(rows: List<Measurement>, unit: TemperatureUnit) {
                     Text(Times.dateTime(m.timestamp), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1.3f))
                     Text(m.statusText ?: stateName(m.state), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1.3f))
                     Text("${t(m.waterTemp)} / ${t(m.waterSetpoint)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    Text("${t(m.roomTemp)} / ${t(m.roomSetpoint)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Text(
+                        "${t(m.roomTemp)} / ${m.roomSetpoint?.let {
+                            Units.roomSetpoint(BigDecimal(it), unit)
+                        } ?: "–"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
                     Text(
                         m.powerLevel?.let {
                             BigDecimal(it).toPlainNumber()
