@@ -398,4 +398,9 @@
     <string name="history_col_water">Wasser Ist/Soll</string>
     <string name="history_col_room">Raum Ist/Soll</string>
     <string name="dash_h2o_hint">H2O ist am Ofen eingestellt. Die App darf laut Registerkarte höchstens %1$s senden, H2O lässt sich deshalb nur am Ofen einstellen.</string>
+    <string name="preset_efficiency_name">Effizient</string>
+    <string name="preset_efficiency_title">Preset „Effizient“</string>
+    <string name="preset_efficiency_text">Weniger Zündungen und kein stundenlanges Schwachbrennen: 5:30 Ein mit Leistungsstufe 3 zum Aufheizen, 9:00 Stufe 2, 22:30 Aus (statt nachts mehrmals Stand-by und Neuzündung). Der Wasser-Sollwert bleibt unverändert. Das Profil wird inaktiv angelegt – prüfe und passe die Zeiten an, dann aktivieren.</string>
+    <string name="preset_efficiency_button">Profil „Effizient“ anlegen</string>
+    <string name="history_burn_stats">Brennstarts: %1$d · Alarme: %2$d</string>
 </resources>

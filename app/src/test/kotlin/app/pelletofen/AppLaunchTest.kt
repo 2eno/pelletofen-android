@@ -86,6 +86,11 @@ class AppLaunchTest {
             compose.onAllNodesWithTag("entry_save").fetchSemanticsNodes().isEmpty()
         }
         waitText("06:00")
+        // efficiency preset: inactive profile with 05:30 / 09:00 / 22:30
+        compose.onNodeWithTag("schedules_list").performScrollToNode(hasTestTag("preset_efficiency"))
+        compose.onNodeWithTag("preset_efficiency").performClick()
+        compose.waitReal(5_000, { "preset profile" }) { exists("22:30") }
+        compose.onNodeWithTag("schedules_list").performScrollToNode(hasText("05:30", substring = true))
         for (t in listOf("Woche", "Ausnahmen", "Protokoll", "Ofen-Zeitschaltuhr")) {
             compose.onNodeWithText(t, useUnmergedTree = true).performScrollTo().performClick()
             compose.waitForIdle()

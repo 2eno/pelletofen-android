@@ -1,5 +1,6 @@
 package app.pelletofen.core
 
+import app.pelletofen.core.history.BurnStats
 import app.pelletofen.core.history.Downsample
 import app.pelletofen.core.history.HistoryCsv
 import app.pelletofen.core.history.Measurement
@@ -48,5 +49,17 @@ class HistoryTest {
         assertEquals(5L, d["STARTING"]!!.toMinutes())
         // 15..200 is a gap of 185 min → capped at 60, plus 10 min until the end
         assertEquals(70L, d["HEATING"]!!.toMinutes())
+    }
+
+    @Test fun burnStartsAndAlarms() {
+        // night of 2 Dec from the owner's history: stand-by cycling, then AL6 and a restart
+        val states = listOf(
+            "HEATING", "IDLE", "IDLE", "STARTING", "HEATING", "IDLE", "HEATING", "HEATING", "IDLE",
+            "STARTING", "HEATING", "ALARM", "ALARM", "SHUTTING_DOWN", "OFF", "STARTING", "HEATING",
+        )
+        val rows = states.mapIndexed { i, s -> Measurement(Instant.parse("2026-12-02T00:00:00Z").plusSeconds(900L * i), null, null, null, null, null, null, s) }
+        assertEquals(4, BurnStats.starts(rows))
+        assertEquals(1, BurnStats.alarms(rows))
+        assertEquals(0, BurnStats.starts(emptyList()))
     }
 }

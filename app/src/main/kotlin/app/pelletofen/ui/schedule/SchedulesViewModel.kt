@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.pelletofen.core.register.StoveReading
 import app.pelletofen.core.schedule.ConflictDetector
 import app.pelletofen.core.schedule.DayException
+import app.pelletofen.core.schedule.EfficiencyPreset
 import app.pelletofen.core.schedule.Occurrence
 import app.pelletofen.core.schedule.RuleExport
 import app.pelletofen.core.schedule.ScheduleCalculator
@@ -169,6 +170,14 @@ class SchedulesViewModel @Inject constructor(
     fun addTemplates(names: List<String>) = launchChange {
         val key = key() ?: return@launchChange
         names.forEachIndexed { i, n -> schedules.addProfile(key, n, active = i < 2) }
+    }
+
+    /** Creates the inactive profile "Effizient" with the preset entries (see [EfficiencyPreset]). */
+    fun addEfficiencyPreset(name: String) = launchChange {
+        val key = key() ?: return@launchChange
+        val targets = state.value.targets ?: return@launchChange
+        val id = schedules.addProfile(key, name, active = false)
+        EfficiencyPreset.entries(id, targets).forEach { schedules.saveEntry(it) }
     }
 
     fun renameProfile(id: Long, name: String) = launchChange { schedules.updateProfile(id, name = name) }

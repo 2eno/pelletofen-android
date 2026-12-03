@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import app.pelletofen.R
+import app.pelletofen.core.history.BurnStats
 import app.pelletofen.core.history.Measurement
 import app.pelletofen.core.history.StateDurations
 import app.pelletofen.core.stove.StoveState
@@ -92,6 +94,14 @@ fun StateTimeline(rows: List<Measurement>, from: Instant, to: Instant, zone: Zon
                 }
             }
         }
-        if (states.isEmpty()) Text(stringResource(R.string.history_empty), style = MaterialTheme.typography.bodySmall)
+        if (states.isEmpty()) {
+            Text(stringResource(R.string.history_empty), style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text(
+                stringResource(R.string.history_burn_stats, BurnStats.starts(rows), BurnStats.alarms(rows)),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("burn_stats"),
+            )
+        }
     }
 }

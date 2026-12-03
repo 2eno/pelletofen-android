@@ -395,6 +395,21 @@ private fun LazyListScope.profilesTab(
     items(ui.set.profiles, key = { "p${it.id}" }) { profile ->
         ProfileCard(profile, ui, onEditEntry, viewModel, onDialog)
     }
+    if (ui.targets != null) item(key = "preset") { EfficiencyPresetCard(viewModel) }
+}
+
+@Composable
+private fun EfficiencyPresetCard(viewModel: SchedulesViewModel) {
+    val name = stringResource(R.string.preset_efficiency_name)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.preset_efficiency_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.preset_efficiency_text), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { viewModel.addEfficiencyPreset(name) }, modifier = Modifier.testTag("preset_efficiency")) {
+                Text(stringResource(R.string.preset_efficiency_button))
+            }
+        }
+    }
 }
 
 @Composable

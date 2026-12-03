@@ -374,4 +374,9 @@
     <string name="history_col_water">Water act./set</string>
     <string name="history_col_room">Room act./set</string>
     <string name="dash_h2o_hint">H2O is set on the stove. The register map allows the app to send at most %1$s, so H2O can only be set on the stove.</string>
+    <string name="preset_efficiency_name">Efficient</string>
+    <string name="preset_efficiency_title">Preset “Efficient”</string>
+    <string name="preset_efficiency_text">Fewer ignitions and no hours of weak burning: 5:30 on with power level 3 to warm up, 9:00 level 2, 22:30 off (instead of several stand-by phases and re-ignitions at night). The water setpoint stays unchanged. The profile is created inactive – check and adjust the times, then activate it.</string>
+    <string name="preset_efficiency_button">Create profile “Efficient”</string>
+    <string name="history_burn_stats">Burn starts: %1$d · Alarms: %2$d</string>
 </resources>

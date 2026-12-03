@@ -96,6 +96,17 @@ object Downsample {
     }
 }
 
+/** Burn starts and alarms, to see whether frequent re-ignition (stand-by cycling) goes down. */
+object BurnStats {
+    private val running = setOf("STARTING", "HEATING")
+
+    /** Changes from a not-running state (off, stand-by, shutting down, alarm) to starting/heating. */
+    fun starts(rows: List<Measurement>): Int = rows.zipWithNext().count { (a, b) -> a.state !in running && b.state in running }
+
+    /** Changes into the alarm state. */
+    fun alarms(rows: List<Measurement>): Int = rows.zipWithNext().count { (a, b) -> a.state != "ALARM" && b.state == "ALARM" }
+}
+
 /** Time spent per operating state (for the state timeline and its description). */
 object StateDurations {
     /** Each measurement's state lasts until the next one, at most [maxGap] (longer gaps = no data). */

@@ -54,6 +54,10 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 
 **Zeitpläne (laufen auf dem Handy)**
 - Profile (z. B. Werktag, Wochenende, Urlaub) mit Aktivieren/Deaktivieren, Umbenennen, Kopieren.
+- Preset „Effizient“ (aus dem Verlauf eines Wasserofens ohne Pufferspeicher abgeleitet): 5:30 Ein mit
+  Leistungsstufe 3, 9:00 Stufe 2, 22:30 Aus. Ziel: weniger Neuzündungen nach Stand-by in der Nacht und
+  kein stundenlanges Schwachbrennen bei kaltem Haus. Wird inaktiv angelegt, Stufen bleiben in
+  `set_min..set_max`, der Wasser-Sollwert wird nicht verändert. Der Verlauf zeigt Brennstarts und Alarme.
 - Einträge mit Wochentagen, Uhrzeit und Aktionen: Ein/Aus, Wasser-Soll, Raum-Soll, Leistungsstufe
   und Betriebsmodus. Ein Eintrag darf mehrere Aktionen kombinieren (z. B. 6:00 „Ein, Wasser 70 °C,
   Eco-Stop aus“).
@@ -167,7 +171,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew ktlintCheck detekt :app:lintDebug                  # Stil und statische Analyse
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
-Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 131 Tests im Kern,
+Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 135 Tests im Kern,
 22 Cloud-Tests (MockWebServer), 66 App-Tests.
 
 | Bereich | Was geprüft wird |
