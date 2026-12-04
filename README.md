@@ -231,6 +231,10 @@ Erst wenn alle Tests grün sind, und in dieser Reihenfolge:
 - Die Toolchain ist sehr aktuell (AGP 9.5, Kotlin 2.4). Ältere Android-Studio-Versionen können das
   Projekt eventuell nicht öffnen.
 
+## Weiterentwicklung mit Claude
+Regeln für Claude stehen in `CLAUDE.md`, wiederkehrende Abläufe als Skills in `.claude/skills/`
+(`verify`, `ship`, `safety-review`), Plan und Backlog in `docs/PLAN.md`.
+
 ## Architektur
 
 ```
