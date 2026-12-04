@@ -74,6 +74,8 @@ class AppLaunchTest {
         compose.waitReal(5_000) { compose.onAllNodesWithTag("status_text").fetchSemanticsNodes().isNotEmpty() }
         // schedules: templates, add entry
         tab("Zeitpläne")
+        compose.waitReal(5_000, { "today" }) { compose.onAllNodesWithTag("today_bar").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("tab_profiles").performClick()
         waitText("Vorlagen anlegen")
         compose.onNodeWithTag("profile_templates").performClick()
         compose.waitReal(5_000, { "templates" }) { compose.onAllNodesWithTag("add_entry_Werktag").fetchSemanticsNodes().isNotEmpty() }
@@ -91,8 +93,8 @@ class AppLaunchTest {
         compose.onNodeWithTag("preset_efficiency").performClick()
         compose.waitReal(5_000, { "preset profile" }) { exists("22:30") }
         compose.onNodeWithTag("schedules_list").performScrollToNode(hasText("05:30", substring = true))
-        for (t in listOf("Woche", "Ausnahmen", "Protokoll", "Ofen-Zeitschaltuhr")) {
-            compose.onNodeWithText(t, useUnmergedTree = true).performScrollTo().performClick()
+        for (t in listOf("tab_today", "tab_week", "tab_log")) {
+            compose.onNodeWithTag(t).performClick()
             compose.waitForIdle()
         }
         // stove settings, expert view, register browser

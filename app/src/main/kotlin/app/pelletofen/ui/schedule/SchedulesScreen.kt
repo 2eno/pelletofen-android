@@ -42,7 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -89,11 +89,10 @@ import java.time.format.FormatStyle
 import java.time.temporal.TemporalAdjusters
 
 private enum class ScheduleTab(val label: Int) {
-    PROFILES(R.string.tab_profiles),
+    TODAY(R.string.tab_today),
     WEEK(R.string.tab_week),
-    EXCEPTIONS(R.string.tab_exceptions),
+    PROFILES(R.string.tab_profiles),
     LOG(R.string.tab_log),
-    STOVE_TIMER(R.string.tab_stove_timer),
 }
 
 private sealed interface ProfileDialog {
@@ -110,7 +109,7 @@ private sealed interface ProfileDialog {
 fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewModel = hiltViewModel()) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val permissions by viewModel.permissionState.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(ScheduleTab.PROFILES) }
+    var tab by rememberSaveable { mutableStateOf(ScheduleTab.TODAY) }
     var dialog by remember { mutableStateOf<ProfileDialog?>(null) }
     var addException by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -163,7 +162,7 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                     text = { Text(stringResource(R.string.profile_new)) },
                 )
-            } else if (tab == ScheduleTab.EXCEPTIONS) {
+            } else if (tab == ScheduleTab.WEEK && ui.stove.selected != null) {
                 ExtendedFloatingActionButton(
                     onClick = { addException = true },
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
@@ -173,9 +172,11 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
+            PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 ScheduleTab.entries.forEach { t ->
-                    Tab(selected = tab == t, onClick = { tab = t }, text = { Text(stringResource(t.label)) })
+                    Tab(selected = tab == t, onClick = {
+                        tab = t
+                    }, text = { Text(stringResource(t.label), maxLines = 1, softWrap = false) }, modifier = Modifier.testTag("tab_${t.name.lowercase()}"))
                 }
             }
             LazyColumn(
@@ -186,6 +187,7 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
                 statusCards(
                     ui = ui,
                     permissions = permissions,
+                    showInfo = tab == ScheduleTab.PROFILES,
                     needsExact = viewModel.needsExactAlarmPermission,
                     onPause = viewModel::setPaused,
                     onSkipToday = viewModel::toggleSkipToday,
@@ -200,22 +202,31 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
                     onOpenBatterySettings = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
                 )
                 when (tab) {
+                    ScheduleTab.TODAY -> todayTab(ui, onEditEntry)
                     ScheduleTab.PROFILES -> profilesTab(ui, onEditEntry, viewModel, onDialog = {
                         dialog = it
                     }, onTemplates = { viewModel.addTemplates(templates) })
-                    ScheduleTab.WEEK -> item {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(stringResource(R.string.week_title), style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.padding(4.dp))
-                                WeekTimeline(ui.set, ui.today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), ui.today, unit, ui.targets, language)
-                                Text(stringResource(R.string.week_legend), style = MaterialTheme.typography.bodySmall)
+                    ScheduleTab.WEEK -> {
+                        item(key = "week") {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(stringResource(R.string.week_title), style = MaterialTheme.typography.titleMedium)
+                                    Spacer(Modifier.padding(4.dp))
+                                    WeekTimeline(
+                                        ui.set,
+                                        ui.today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                                        ui.today,
+                                        unit,
+                                        ui.targets,
+                                        language,
+                                    )
+                                    Text(stringResource(R.string.week_legend), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
+                        exceptionsTab(ui, viewModel::deleteException)
                     }
-                    ScheduleTab.EXCEPTIONS -> exceptionsTab(ui, viewModel::deleteException)
                     ScheduleTab.LOG -> logTab(ui)
-                    ScheduleTab.STOVE_TIMER -> stoveTimerTab(ui)
                 }
             }
         }
@@ -233,6 +244,7 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
 private fun LazyListScope.statusCards(
     ui: SchedulesUi,
     permissions: SchedulesViewModel.PermissionState,
+    showInfo: Boolean,
     needsExact: Boolean,
     onPause: (Boolean) -> Unit,
     onSkipToday: () -> Unit,
@@ -287,7 +299,8 @@ private fun LazyListScope.statusCards(
             )
         }
     }
-    if (!permissions.notifications) {
+    // informational hints only on the profiles tab, warnings everywhere
+    if (showInfo && !permissions.notifications) {
         item(key = "notif") {
             HintCard(
                 Icons.Outlined.Info,
@@ -297,7 +310,7 @@ private fun LazyListScope.statusCards(
             )
         }
     }
-    if (!permissions.batteryUnrestricted && ui.hasActiveEntries) {
+    if (showInfo && !permissions.batteryUnrestricted && ui.hasActiveEntries) {
         item(key = "battery") {
             HintCard(
                 Icons.Outlined.Info,
@@ -307,7 +320,7 @@ private fun LazyListScope.statusCards(
             )
         }
     }
-    item(key = "honest") { HonestHint() }
+    if (showInfo) item(key = "honest") { HonestHint() }
     ui.conflicts.takeIf { it.isNotEmpty() }?.let { conflicts ->
         item(key = "conflicts") {
             HintCard(
@@ -549,7 +562,10 @@ private fun ProfileDialogs(dialog: ProfileDialog, onDismiss: () -> Unit, viewMod
 }
 
 private fun LazyListScope.exceptionsTab(ui: SchedulesUi, onDelete: (Long) -> Unit) {
-    if (ui.set.exceptions.isEmpty()) item { Text(stringResource(R.string.exceptions_empty)) }
+    item(key = "exceptions_title") {
+        Text(stringResource(R.string.tab_exceptions), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+    }
+    if (ui.set.exceptions.isEmpty()) item(key = "exceptions_empty") { Text(stringResource(R.string.exceptions_empty)) }
     val fmt = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
     items(ui.set.exceptions.sortedBy { it.date }, key = { "x${it.id}" }) { x ->
         Card(Modifier.fillMaxWidth()) {
@@ -669,55 +685,6 @@ private fun LogRow(row: ExecutionLogEntity, ui: SchedulesUi) {
                 row.message,
             )
             if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-private fun LazyListScope.stoveTimerTab(ui: SchedulesUi) {
-    val chrono = ui.chrono
-    if (chrono == null) {
-        item { Text(stringResource(R.string.chrono_none)) }
-        return
-    }
-    item {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.chrono_title), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(
-                        if (chrono.active) R.string.chrono_state_on else R.string.chrono_state_off,
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(stringResource(R.string.chrono_read_only_hint), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-    items(chrono.programs, key = { "c${it.first}" }) { (program, values) ->
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text(stringResource(R.string.chrono_program, program.uppercase()), style = MaterialTheme.typography.titleSmall)
-                values.forEach { (name, value) ->
-                    Row {
-                        Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        Text(value, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
-    if (chrono.other.isNotEmpty()) {
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    chrono.other.forEach { (key, value) ->
-                        Row {
-                            Text(key, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            Text(value, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
         }
     }
 }

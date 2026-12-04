@@ -1,6 +1,6 @@
 # Plan: Pelletofen strukturiert mit Claude verbessern
 
-Stand: 0.3.0 (Dezember 2026). Regeln für Claude: `CLAUDE.md`. Skills: `.claude/skills/`.
+Stand: 0.4.0 (Dezember 2026). Regeln für Claude: `CLAUDE.md`. Skills: `.claude/skills/`.
 
 ## Arbeitsweise
 
@@ -59,11 +59,18 @@ Befund aus den Screenshots (`app/screenshots/schedules_*.png`):
 - Das Preset „Effizient“ liegt ganz unten, halb unter dem „+ Profil“-Knopf.
 - Der Eintrags-Editor ist ein langes Formular mit Checkboxen.
 
+Deine Antwort: wichtigster Punkt ist der schnelle Überblick „Was passiert heute?“; die
+Ofen-Zeitschaltuhr wird nicht genutzt und ist weg.
+
+Erledigt in 0.4.0: Punkt 3 (Ansicht „Heute“), Punkt 2 als vier Tabs Heute · Woche · Profile ·
+Protokoll (Ausnahmen stehen unter der Woche, Ofen-Zeitschaltuhr entfernt), Punkt 1 teilweise
+(Info-Hinweise nur noch auf dem Tab Profile; Warnungen bleiben überall).
+
 Vorschlag:
 1. **Ein Status-Kopf statt drei Karten:** Schalter „Zeitpläne an“, nächste Aktion, „Heute überspringen“.
    Hinweise als eine einklappbare Zeile („2 Hinweise“), nur auf dem Profile-Tab, einzeln ausblendbar.
-2. **Tabs reduzieren:** Heute · Woche · Profile, dazu „Mehr“ für Ausnahmen, Protokoll und Ofen-Zeitschaltuhr.
-3. **Neue Ansicht „Heute“:** Zeitleiste des Tages mit Blöcken (Aus / Heizen Stufe 3 / Heizen Stufe 2),
+2. ~~**Tabs reduzieren**~~ (erledigt, siehe oben).
+3. ~~**Neue Ansicht „Heute“**~~ (erledigt): Zeitleiste des Tages mit Blöcken (Aus / Heizen Stufe 3 / Heizen Stufe 2),
    Linie „jetzt“, darunter die nächsten Aktionen. Antippen eines Blocks öffnet den Eintrag.
 4. **Wochenansicht als Raster:** Tage × Stunden, Farbe = geplante Stufe, Wasser-Soll als Beschriftung,
    Ausnahmen markiert, Antippen öffnet den Eintrag, Lücken antippen legt einen neuen an.
@@ -96,6 +103,5 @@ Aktivieren eines Profils, damit sichtbar ist, ob das Preset wirkt.
 - Skill `android-portability-review` und ein Test, der Robolectric-Lücken abdeckt, wo möglich.
 
 ## Offene Fragen an dich
-- Was ist dir an den Zeitplänen am wichtigsten: schneller Überblick („was passiert heute?“) oder
-  schnelles Anlegen/Ändern?
-- Nutzt du die ofeneigene Zeitschaltuhr (chrono) noch? Wenn nein, kann der Tab ganz weg.
+- Passt die Ansicht „Heute“ am Handy? Was fehlt dir dort (z. B. tatsächlicher Zustand aus dem
+  Verlauf unter dem Plan, Brennstarts heute)?

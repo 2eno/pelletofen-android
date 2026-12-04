@@ -30,6 +30,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,29 +46,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Read-only view of the stove's own timer (chrono_* registers). */
-data class ChronoInfo(
-    val generalEnabled: Boolean?,
-    val weekEnabled: Boolean?,
-    val programs: List<Pair<String, List<Pair<String, String>>>>,
-    val other: List<Pair<String, String>>,
-) {
-    /** The stove timer is switched on (general or weekly program). */
+/**
+ * Whether the stove's own timer (chrono_* registers) is switched on. The app does not show or
+ * edit that timer; it only warns when both the stove timer and the app's schedules are active.
+ */
+data class ChronoInfo(val generalEnabled: Boolean?, val weekEnabled: Boolean?) {
     val active: Boolean get() = generalEnabled == true || weekEnabled == true
 
     companion object {
-        private val program = Regex("^chrono_(p\\d+)_(.+)_set$")
-
         fun of(reading: StoveReading): ChronoInfo? {
-            val keys = reading.map.keys.filter { it.startsWith("chrono_") }.sorted()
-            if (keys.isEmpty()) return null
+            if (reading.map.keys.none { it.startsWith("chrono_") }) return null
             fun flag(key: String) = reading.value(key)?.let { it.signum() != 0 }
-            val programs = keys.mapNotNull { k -> program.matchEntire(k)?.let { it.groupValues[1] to (it.groupValues[2] to k) } }
-                .groupBy({ it.first }, { it.second })
-                .map { (p, list) -> p to list.map { (name, key) -> name to (reading.value(key)?.toPlainString() ?: "–") } }
-                .sortedBy { it.first.removePrefix("p").toIntOrNull() ?: 0 }
-            val other = keys.filter { program.matchEntire(it) == null }.map { it to (reading.value(it)?.toPlainString() ?: "–") }
-            return ChronoInfo(flag("chrono_general_enable_set"), flag("chrono_week_enable_set"), programs, other)
+            return ChronoInfo(flag("chrono_general_enable_set"), flag("chrono_week_enable_set"))
         }
     }
 }
@@ -82,6 +72,7 @@ data class SchedulesUi(
     val eepromPerDay: Int = 0,
     val next: Occurrence? = null,
     val today: LocalDate = LocalDate.now(),
+    val now: LocalTime = LocalTime.now(),
     val chrono: ChronoInfo? = null,
 ) {
     val skippedToday: Boolean get() = set.exceptions.any { it.date == today && it.profileId == null && it.kind.name == "SKIP" }
@@ -125,6 +116,7 @@ class SchedulesViewModel @Inject constructor(
             eepromPerDay = targets?.let { ConflictDetector.eepromCommandsPerDay(set, it) } ?: 0,
             next = if (s.schedulesPaused) null else ScheduleCalculator.next(set, clock.instant(), clock.zone),
             today = LocalDate.now(clock),
+            now = LocalTime.now(clock),
             chrono = stove.reading?.let { ChronoInfo.of(it) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SchedulesUi())

@@ -2,7 +2,7 @@ package app.pelletofen.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import app.pelletofen.core.command.StoveCommand
@@ -134,8 +134,11 @@ class ScreenshotTest {
         )
         compose.setContent { PelletTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) { app.pelletofen.ui.schedule.SchedulesScreen({ _, _ -> }, vm) } }
         compose.waitReal { vm.state.value.set.entries.size == 6 && vm.state.value.targets != null }
+        compose.onRoot().captureRoboImage("screenshots/schedules_today.png")
+        compose.onNodeWithTag("tab_profiles").performClick()
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/schedules_profiles.png")
-        compose.onNodeWithText("Woche").performClick()
+        compose.onNodeWithTag("tab_week").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/schedules_week.png")
         graph.close()

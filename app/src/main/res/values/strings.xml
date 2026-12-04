@@ -210,7 +210,6 @@
     <string name="tab_week">Woche</string>
     <string name="tab_exceptions">Ausnahmen</string>
     <string name="tab_log">Protokoll</string>
-    <string name="tab_stove_timer">Ofen-Zeitschaltuhr</string>
     <string name="export_ha">Als Home-Assistant-Automationen exportieren</string>
     <string name="export_rules_text">Als Text exportieren (z. B. für Hubitat)</string>
     <string name="schedules_enabled">Zeitpläne der App</string>
@@ -305,12 +304,6 @@
     <string name="result_missed">verpasst</string>
     <string name="result_superseded">ersetzt durch spätere Aktion</string>
     <string name="result_retry">wird wiederholt</string>
-    <string name="chrono_none">Dieser Ofen hat laut Registerkarte keine eigene Zeitschaltuhr.</string>
-    <string name="chrono_title">Zeitschaltuhr des Ofens</string>
-    <string name="chrono_state_on">Eingeschaltet</string>
-    <string name="chrono_state_off">Ausgeschaltet</string>
-    <string name="chrono_read_only_hint">Nur Anzeige der Rohwerte. Wie Start-/Stoppzeiten codiert sind, ist für deinen Ofen noch nicht bestätigt; die Bearbeitung wird ergänzt, sobald die Struktur aus deiner Registerliste geklärt ist. Die ofeneigene Uhr läuft auch ohne Handy.</string>
-    <string name="chrono_program">Programm %1$s</string>
     <!-- App settings -->
     <string name="settings_account">Konto</string>
     <string name="settings_logged_in">Angemeldet als %1$s</string>
@@ -403,4 +396,15 @@
     <string name="preset_efficiency_text">Weniger Zündungen und kein stundenlanges Schwachbrennen: 5:30 Ein mit Leistungsstufe 3 zum Aufheizen, 9:00 Stufe 2, 22:30 Aus (statt nachts mehrmals Stand-by und Neuzündung). Der Wasser-Sollwert bleibt unverändert. Das Profil wird inaktiv angelegt – prüfe und passe die Zeiten an, dann aktivieren.</string>
     <string name="preset_efficiency_button">Profil „Effizient“ anlegen</string>
     <string name="history_burn_stats">Brennstarts: %1$d · Alarme: %2$d</string>
+    <string name="tab_today">Heute</string>
+    <string name="today_title">Heute, %1$s</string>
+    <string name="today_now">Jetzt geplant: %1$s</string>
+    <string name="today_until">%1$s bis %2$s</string>
+    <string name="today_off">Aus</string>
+    <string name="today_heating">Heizen</string>
+    <string name="today_unknown">noch nichts geplant</string>
+    <string name="today_plan_hint">Das ist der Plan deiner Zeitpläne, nicht der tatsächliche Ofenzustand (Alarm, Stand-by oder Änderungen am Gerät fehlen). Block oder Eintrag antippen öffnet den Eintrag.</string>
+    <string name="today_empty">Heute ist keine Aktion geplant.</string>
+    <string name="today_planned">geplant</string>
+    <string name="today_not_logged">nicht im Protokoll</string>
 </resources>

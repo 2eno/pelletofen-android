@@ -190,7 +190,6 @@
     <string name="tab_week">Week</string>
     <string name="tab_exceptions">Exceptions</string>
     <string name="tab_log">Log</string>
-    <string name="tab_stove_timer">Stove timer</string>
     <string name="export_ha">Export as Home Assistant automations</string>
     <string name="export_rules_text">Export as text (e.g. for Hubitat)</string>
     <string name="schedules_enabled">App schedules</string>
@@ -285,12 +284,6 @@
     <string name="result_missed">missed</string>
     <string name="result_superseded">replaced by a later action</string>
     <string name="result_retry">will be retried</string>
-    <string name="chrono_none">According to the register map, this stove has no timer of its own.</string>
-    <string name="chrono_title">Stove timer</string>
-    <string name="chrono_state_on">Switched on</string>
-    <string name="chrono_state_off">Switched off</string>
-    <string name="chrono_read_only_hint">Raw values only. How start/stop times are encoded is not confirmed for your stove yet; editing will be added once the structure is clear from your register list. The stove\'s own timer also works without the phone.</string>
-    <string name="chrono_program">Program %1$s</string>
     <string name="settings_account">Account</string>
     <string name="settings_logged_in">Signed in as %1$s</string>
     <string name="settings_demo_active">Demo mode (simulated stove, no cloud)</string>
@@ -379,4 +372,15 @@
     <string name="preset_efficiency_text">Fewer ignitions and no hours of weak burning: 5:30 on with power level 3 to warm up, 9:00 level 2, 22:30 off (instead of several stand-by phases and re-ignitions at night). The water setpoint stays unchanged. The profile is created inactive – check and adjust the times, then activate it.</string>
     <string name="preset_efficiency_button">Create profile “Efficient”</string>
     <string name="history_burn_stats">Burn starts: %1$d · Alarms: %2$d</string>
+    <string name="tab_today">Today</string>
+    <string name="today_title">Today, %1$s</string>
+    <string name="today_now">Planned now: %1$s</string>
+    <string name="today_until">%1$s until %2$s</string>
+    <string name="today_off">Off</string>
+    <string name="today_heating">Heating</string>
+    <string name="today_unknown">nothing planned yet</string>
+    <string name="today_plan_hint">This is the plan of your schedules, not the actual stove state (alarms, stand-by or changes at the stove are not included). Tap a block or an entry to open it.</string>
+    <string name="today_empty">No action is planned for today.</string>
+    <string name="today_planned">planned</string>
+    <string name="today_not_logged">not in log</string>
 </resources>

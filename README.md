@@ -14,9 +14,9 @@ ergänzt um eigene Zeitpläne, Verlauf, Widget und Benachrichtigungen.
 |---|---|---|
 | ![Dashboard](docs/screenshots/dashboard_phone.png) | ![Tablet](docs/screenshots/dashboard_tablet.png) | ![Alarm](docs/screenshots/dashboard_alarm.png) |
 
-| Zeitpläne (Woche) | Ofen-Einstellungen | Verlauf | Registerbrowser |
-|---|---|---|---|
-| ![Woche](docs/screenshots/schedules_week.png) | ![Einstellungen](docs/screenshots/stove_settings.png) | ![Verlauf](docs/screenshots/history.png) | ![Register](docs/screenshots/register_browser.png) |
+| Zeitpläne (Heute) | Zeitpläne (Woche) | Ofen-Einstellungen | Verlauf | Registerbrowser |
+|---|---|---|---|---|
+| ![Heute](docs/screenshots/schedules_today.png) | ![Woche](docs/screenshots/schedules_week.png) | ![Einstellungen](docs/screenshots/stove_settings.png) | ![Verlauf](docs/screenshots/history.png) | ![Register](docs/screenshots/register_browser.png) |
 
 Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 
@@ -53,6 +53,12 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
   vollständige JSON-Registerkarte.
 
 **Zeitpläne (laufen auf dem Handy)**
+- Tabs Heute · Woche · Profile · Protokoll. **Heute** zeigt den Tagesplan als Balken (Aus / Heizen mit
+  Stufe), eine Jetzt-Linie, „Jetzt geplant: … bis …“ und die Einträge des Tages mit Ergebnis aus dem
+  Protokoll („erfolgreich“, „geplant“, „nicht im Protokoll“). Block oder Eintrag antippen öffnet den
+  Eintrag. Der Balken ist der Plan, nicht der tatsächliche Ofenzustand.
+- Hinweise zu Benachrichtigungen, Akku und „läuft auf dem Handy“ stehen nur noch im Tab Profile,
+  Warnungen (Alarm, exakte Alarme, Konflikte, EEPROM) auf allen Tabs.
 - Profile (z. B. Werktag, Wochenende, Urlaub) mit Aktivieren/Deaktivieren, Umbenennen, Kopieren.
 - Preset „Effizient“ (aus dem Verlauf eines Wasserofens ohne Pufferspeicher abgeleitet): 5:30 Ein mit
   Leistungsstufe 3, 9:00 Stufe 2, 22:30 Aus. Ziel: weniger Neuzündungen nach Stand-by in der Nacht und
@@ -68,7 +74,7 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
   ausweist und die Klartextwerte (`enc_val`) haben. Beim Speichern zeigt ein Dialog Register, alten
   und neuen Wert. Ist die Expertenansicht bei der Ausführung aus, wird der Modus übersprungen und
   protokolliert, die übrigen Aktionen laufen trotzdem.
-- Wochenansicht (Timeline), Ausnahmen für einzelne Tage (überspringen oder „wie Sonntag im Profil
+- Wochenansicht (Timeline) mit den Ausnahmen darunter: einzelne Tage (überspringen oder „wie Sonntag im Profil
   Wochenende“), „Heute überspringen“, alles pausieren.
 - Prüfung beim Anlegen gegen `set_min`/`set_max`/`step`, Warnung bei Konflikten (gleiche Zeit) und
   bei vielen EEPROM-Schreibvorgängen.
@@ -82,8 +88,8 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
   Das Protokoll zeigt, wann, was und mit welchem Ergebnis ausgeführt wurde.
 - Export als Home-Assistant-Automationen oder als Text (z. B. für Hubitat Rule Machine mit den
   Befehlen des Hubitat-Treibers).
-- Ofeneigene Zeitschaltuhr (`chrono_*`): Anzeige der Rohwerte und Warnung, wenn sie gleichzeitig mit
-  App-Zeitplänen aktiv ist. Bearbeitung siehe „Bekannte Grenzen“.
+- Ofeneigene Zeitschaltuhr (`chrono_*`): kein eigener Tab mehr (0.4.0). Die App warnt nur, wenn sie
+  gleichzeitig mit App-Zeitplänen aktiv ist.
 
 **Benachrichtigungen** mit eigenem Kanal je Typ, einzeln abschaltbar: Alarm (Klartext aus
 `enc_val`), Zündung fehlgeschlagen, Pellets knapp/leer, Ofen offline, Zeitplan fehlgeschlagen oder
@@ -171,8 +177,8 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew ktlintCheck detekt :app:lintDebug                  # Stil und statische Analyse
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
-Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 135 Tests im Kern,
-22 Cloud-Tests (MockWebServer), 66 App-Tests.
+Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 140 Tests im Kern,
+22 Cloud-Tests (MockWebServer), 69 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
@@ -181,7 +187,7 @@ Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 
 | Zeitpläne | Wochentage, Zeitzonen, Sommerzeit (Lücke und doppelte Stunde), Ausnahmen, Nachholen, Gültigkeit, Konflikte, Export |
 | Cloud (MockWebServer) | Signup, Login, Pflicht-Header, falsches Passwort, 401 und Refresh, Ablauf, Fallback-Login, asynchrones Lesen mit „waiting“, Ofen antwortet nicht, Schreiben genau einmal, fehlendes „Cmd“, Netzwerkfehler, leere oder Nicht-JSON-Antworten (z. B. HTML-Fehlerseite), Fehlertext des Servers |
 | App-Integration | Login bis Lesen, serialisiertes Polling, Bestätigung, Grenzen, EEPROM-Limit, Offline, Logout, Zeitplan-Engine (pünktlich, keine Doppelausführung, Alarm, verpasst, Nachholen, Wiederholung, Pause), Benachrichtigungen, mehrere Öfen, Verlauf |
-| Compose-UI | Dashboard (Bestätigung, Sollwert erst bei „Übernehmen“, Grenzen, Alarm, Offline, °F), Zeitplan-Editor (Grenzen, Wochentage, Konflikte, Alarm gestellt, Modus nur mit Expertenansicht und Bestätigung), Ofen-Einstellungen (Schutzstufen, Experten-Dialog, Uhr) |
+| Compose-UI | Dashboard (Bestätigung, Sollwert erst bei „Übernehmen“, Grenzen, Alarm, Offline, °F), Zeitpläne „Heute“ (Tagesblöcke, Ergebnis, Antippen), Zeitplan-Editor (Grenzen, Wochentage, Konflikte, Alarm gestellt, Modus nur mit Expertenansicht und Bestätigung), Ofen-Einstellungen (Schutzstufen, Experten-Dialog, Uhr) |
 | App-Start | echte App mit Hilt auf API 36 und 37: Demo starten, Ein/Aus, Ofen wechseln, Zeitpläne anlegen, alle Seiten, Expertenansicht, Neuaufbau der Activity, Abmelden und erneut Demo; Hintergrund-Ausnahmen lassen den Test scheitern |
 | Datenbank | Migration Version 1 → 2 behält Verlauf und Zeitpläne |
 
@@ -200,11 +206,8 @@ Erst wenn alle Tests grün sind, und in dieser Reihenfolge:
 
 ## Bekannte Grenzen
 
-- **Ofeneigene Zeitschaltuhr (`chrono_*`) nur lesen:** Die Struktur unterscheidet sich je nach Ofen
-  (vier verschiedene Muster in 30 Registerkarten der Home-Assistant-Integration). Wie Start- und
-  Stoppzeiten codiert sind, ist für diesen Ofen nicht bestätigt. Die Register sind deshalb in der
-  generischen Ansicht nur in der Expertenansicht änderbar. Eine passende Bearbeitungsoberfläche folgt,
-  sobald die Registerliste vorliegt (Export siehe oben).
+- **Ofeneigene Zeitschaltuhr (`chrono_*`)** wird nicht angezeigt und nicht bearbeitet (Struktur je Ofen
+  verschieden, für diesen Ofen nicht bestätigt). Die Register bleiben in der Expertenansicht sichtbar.
 - **Modus-Register** (`eco_stop_set`, `standby_set` usw.) stammen aus den Registerkarten der
   Referenzimplementierungen. Ob dieser Ofen sie hat und was sie genau bewirken, ist nicht bestätigt;
   die Auswahl erscheint nur für Register, die die echte Registerkarte enthält.
