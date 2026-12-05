@@ -10,3 +10,4 @@ captures/
 *.jks
 keystore.properties
 app/screenshots/
+graphify-out/
