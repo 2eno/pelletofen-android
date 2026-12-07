@@ -30,7 +30,7 @@ object CrashReporter {
 
     /** Errors of background work that must not kill the app. */
     fun recordNonFatal(context: Context, error: Throwable) {
-        Log.e("Pelletofen", "background error", error)
+        Log.e("Pelletofen", Redactor.redact("background error: ${error.javaClass.simpleName}: ${error.message}"))
         runCatching {
             val f = file(context.applicationContext, NON_FATAL)
             val text = (if (f.exists()) f.readText() else "") + report(Thread.currentThread().name, error, fatal = false) + "\n"
@@ -63,6 +63,7 @@ object CrashReporter {
                 appendLine("thread: $threadName")
                 append(trace)
             },
+            limit = Int.MAX_VALUE,
         )
     }
 }
