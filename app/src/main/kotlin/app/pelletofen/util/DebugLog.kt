@@ -12,18 +12,45 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Removes credentials and tokens from log text. */
+/**
+ * Removes credentials, tokens and identifiers (e-mail, device ID, serial, MAC) from log text and
+ * shortens long messages (server error texts can echo request data).
+ */
 object Redactor {
+    const val MAX_LENGTH = 300
+
     private val jwt = Regex("eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]*")
     private val email = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
-    private val secretField = Regex("(?i)(\"?(password|token|refresh_token|authorization)\"?\\s*[:=]\\s*)(\"[^\"]*\"|[^,\\s\\}]+)")
+    private const val SECRET_KEYS = "password|token|access_token|refresh_token|authorization|id_device|device_id|deviceid|" +
+        "serial|serial_number|mac|id_registers_map"
+    private val secretField = Regex("(?i)(\"?($SECRET_KEYS)\"?\\s*[:=]\\s*)(\"[^\"]*\"|[^,\\s\\}]+)")
+    private val bearer = Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/=-]+")
     private val uuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+    private val mac = Regex("(?i)\\b[0-9a-f]{2}([:-])[0-9a-f]{2}(\\1[0-9a-f]{2}){4}\\b")
+    private val longHex = Regex("\\b[0-9a-fA-F]{16,}\\b")
 
-    fun redact(text: String): String = text
-        .replace(secretField) { it.groupValues[1] + "***" }
-        .replace(jwt, "***jwt***")
-        .replace(email, "***@***")
-        .replace(uuid, "***uuid***")
+    private val known = java.util.concurrent.CopyOnWriteArraySet<String>()
+
+    /** Registers literal values (device ID, serial, e-mail, ...) that must never appear in logs. */
+    fun know(vararg values: String?) {
+        values.forEach { v -> if (v != null && v.length >= 4) known.add(v) }
+    }
+
+    fun forget() = known.clear()
+
+    fun redact(text: String, limit: Int = MAX_LENGTH): String {
+        var out = text
+        known.sortedByDescending { it.length }.forEach { out = out.replace(it, "***", ignoreCase = true) }
+        out = out
+            .replace(secretField) { it.groupValues[1] + "***" }
+            .replace(bearer) { it.groupValues[1] + "***" }
+            .replace(jwt, "***jwt***")
+            .replace(email, "***@***")
+            .replace(uuid, "***id***")
+            .replace(mac, "***mac***")
+            .replace(longHex, "***id***")
+        return if (out.length > limit) out.take(limit) + "…" else out
+    }
 }
 
 /**
