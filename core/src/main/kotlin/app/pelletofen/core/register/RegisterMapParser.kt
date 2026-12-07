@@ -1,6 +1,7 @@
 package app.pelletofen.core.register
 
 import java.math.BigDecimal
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -9,8 +10,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 
 class RegisterMapException(message: String) : Exception(message)
 
@@ -25,8 +24,9 @@ object RegisterMapParser {
     fun selectRegisters(response: JsonObject, idRegistersMap: String?): JsonArray {
         val maps = (response["device_registers_map"] as? JsonObject)?.get("registers_map") as? JsonArray
             ?: throw RegisterMapException("response contains no registers_map")
-        val selected = maps.map { it.jsonObject }.firstOrNull { it["id"].asText() == idRegistersMap }
-            ?: maps.singleOrNull()?.jsonObject
+        val objects = maps.map { it as? JsonObject ?: throw RegisterMapException("registers_map entry is not an object") }
+        val selected = objects.firstOrNull { it["id"].asText() == idRegistersMap }
+            ?: objects.singleOrNull()
             ?: throw RegisterMapException("register map $idRegistersMap missing from the response")
         return selected["registers"] as? JsonArray ?: throw RegisterMapException("register map has no registers")
     }
@@ -37,7 +37,14 @@ object RegisterMapParser {
         return RegisterMap(defs)
     }
 
-    fun parse(registersJson: String): RegisterMap = parse(json.parseToJsonElement(registersJson).jsonArray)
+    fun parse(registersJson: String): RegisterMap {
+        val element = try {
+            json.parseToJsonElement(registersJson)
+        } catch (e: SerializationException) {
+            throw RegisterMapException("register map is not valid JSON: ${e.message}")
+        }
+        return parse(element as? JsonArray ?: throw RegisterMapException("register map is not an array"))
+    }
 
     fun parseRegister(o: JsonObject): RegisterDef? {
         val key = o["reg_key"].asText()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
