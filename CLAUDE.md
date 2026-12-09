@@ -31,7 +31,7 @@ Plan und Backlog: `docs/PLAN.md`.
 ```bash
 export ANDROID_HOME=/opt/android-sdk
 ./gradlew ktlintFormat
-./gradlew ktlintCheck detekt :core:test :cloud:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew ktlintCheck detekt :core:test :cloud:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Volle Prüfung dauert 15–25 Minuten: im Hintergrund starten. Skills: `verify`, `ship`, `safety-review`.

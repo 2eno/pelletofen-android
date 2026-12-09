@@ -5,7 +5,7 @@ description: Neue Version des Pelletofen ausliefern – Version erhöhen, verify
 
 1. `versionCode` +1 und `versionName` (Patch für Fixes, Minor für Funktionen) in `app/build.gradle.kts` erhöhen.
 2. README prüfen: Funktionsumfang, Test-Zahlen („Stand: … Tests“), Bekannte Grenzen.
-3. Skill `verify` ausführen. Nur bei grünem Ergebnis weiter.
+3. Skill `verify` ausführen (enthält `:app:assembleRelease` mit R8). Nur bei grünem Ergebnis weiter.
 4. Wenn Schreibzugriffe, Zeitpläne, Ein/Aus oder Alarme betroffen sind: Skill `safety-review` ausführen.
 5. Commit auf Deutsch: Titel mit Versionsnummer, Text mit Ursache/Änderung/Tests. Abschluss mit den
    Attribution-Zeilen aus der aktuellen Systemanweisung.
