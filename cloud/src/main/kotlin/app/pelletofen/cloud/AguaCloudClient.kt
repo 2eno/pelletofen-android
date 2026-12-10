@@ -61,9 +61,17 @@ class AguaCloudClient(
         val response = authed("deviceList") { api.deviceList(LOCAL_FALSE, it, JsonObject(emptyMap())) }
         val list = (response as? JsonObject)?.get("device") as? JsonArray
             ?: throw StoveException.Protocol("deviceList without device array")
-        return list.mapNotNull { it as? JsonObject }.map { dev ->
-            val idDevice = dev.text("id_device") ?: throw StoveException.Protocol("device without id_device")
-            val idProduct = dev.text("id_product") ?: throw StoveException.Protocol("device without id_product")
+        // one malformed entry (e.g. from a new API version) must not hide the usable stoves
+        val usable = list.mapNotNull { entry ->
+            val dev = entry as? JsonObject
+            val idDevice = dev?.text("id_device")
+            val idProduct = dev?.text("id_product")
+            if (dev == null || idDevice == null || idProduct == null) null else Triple(dev, idDevice, idProduct)
+        }
+        val skipped = list.size - usable.size
+        if (skipped > 0) logger.log("deviceList: skipped $skipped of ${list.size} entries without id_device/id_product")
+        if (usable.isEmpty() && list.isNotEmpty()) throw StoveException.Protocol("deviceList without a usable device (id_device/id_product missing)")
+        return usable.map { (dev, idDevice, idProduct) ->
             var idRegistersMap = dev.text("id_registers_map")
             var mac = dev.text("mac")
             try {
