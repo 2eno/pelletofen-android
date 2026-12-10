@@ -116,6 +116,7 @@ fun errorText(error: Throwable): String = when (error) {
     is StoveException.Http -> stringResource(R.string.error_http, error.code) + (error.serverMessage?.let { " $it" } ?: "")
     is StoveException.StoveNotResponding -> stringResource(R.string.error_stove_not_responding, error.seconds)
     is StoveException.WriteNotConfirmed -> stringResource(R.string.error_write_not_confirmed)
+    is StoveException.WriteAuthRejected -> stringResource(R.string.error_write_auth_rejected)
     is StoveException.Protocol -> stringResource(R.string.error_protocol, error.message ?: "")
     is CommandRejected -> when (error.reason) {
         CommandRejected.Reason.ALARM_ACTIVE -> stringResource(R.string.reject_alarm)

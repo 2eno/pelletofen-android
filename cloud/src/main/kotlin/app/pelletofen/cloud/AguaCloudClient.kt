@@ -137,7 +137,7 @@ class AguaCloudClient(
             masks = writes.map { it.mask },
             values = writes.map { it.raw },
         )
-        val request = authed("deviceRequestWriting") { api.deviceRequestWriting(LOCAL_FALSE, it, body) }
+        val request = authedOnce("deviceRequestWriting") { api.deviceRequestWriting(LOCAL_FALSE, it, body) }
         val id = (request as? JsonObject)?.text("idRequest") ?: throw StoveException.Protocol("write without idRequest")
         var status = jobStatusOrNull(id)
         var retries = 0
@@ -235,7 +235,29 @@ class AguaCloudClient(
 
     private suspend fun storedCredentials(): Credentials = credentials.credentials() ?: throw StoveException.NotLoggedIn()
 
-    /** Authorized call: on 401 the token is renewed once and the call repeated (401 = not executed). */
+    /**
+     * Authorized call for writes: posted exactly once. A 401 does not prove the command was not
+     * executed, so it is never repeated here: only the token is renewed (for the next call) and
+     * [StoveException.WriteAuthRejected] is thrown; the caller must read the state before any new attempt.
+     */
+    private suspend fun authedOnce(name: String, block: suspend (String) -> Response<ResponseBody>): JsonElement? {
+        val response = call(name) { block(token()) }
+        if (response.code == 401) {
+            logger.log("$name -> 401, renewing token, write NOT repeated")
+            try {
+                token(forceRenew = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: StoveException) {
+                logger.log("token renewal after 401 failed: ${e.message}")
+            }
+            throw StoveException.WriteAuthRejected()
+        }
+        if (response.code != 200) throw StoveException.Http(response.code, "/$name", response.serverMessage)
+        return response.json
+    }
+
+    /** Authorized call for reads: on 401 the token is renewed once and the call repeated. */
     private suspend fun authed(name: String, block: suspend (String) -> Response<ResponseBody>): JsonElement? {
         var response = call(name) { block(token()) }
         if (response.code == 401) {
