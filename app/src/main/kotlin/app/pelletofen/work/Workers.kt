@@ -124,17 +124,32 @@ class MonitorWorker @AssistedInject constructor(
     private val db: AppDatabase,
     private val runner: ScheduleRunner,
     private val alarms: AlarmScheduler,
+    private val log: DebugLog,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val s = settings.current()
         if (s.backgroundMonitoring) {
             db.devices().all(s.demoMode).forEach { device ->
                 // errors are reported by the reading listeners (offline notification)
-                runCatching { stoves.refresh(device.key) }
+                runIgnoringFailures("refresh failed", log::e) { stoves.refresh(device.key) }
             }
         }
-        runCatching { runner.run() }
+        runIgnoringFailures("schedule run failed", log::e) { runner.run() }
         alarms.reschedule()
         return Result.success()
+    }
+}
+
+/**
+ * Runs [block] and logs and ignores ordinary failures. A [CancellationException] is rethrown so that
+ * a cancelled worker stops instead of continuing and reporting success.
+ */
+internal suspend fun runIgnoringFailures(message: String, onError: (String, Throwable) -> Unit, block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onError(message, e)
     }
 }
