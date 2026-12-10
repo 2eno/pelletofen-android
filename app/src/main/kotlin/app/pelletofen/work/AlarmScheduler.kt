@@ -87,22 +87,41 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** After reboot, app update, time or time zone change: catch up and set the alarm again. */
+/**
+ * After reboot, app update, time or time zone change: catch up and set the alarm again.
+ *
+ * The receiver is exported for system broadcasts, but the manifest requires a signature
+ * permission only the system (and this app) passes, so other apps cannot send these actions.
+ * As a second guard, the catch-up run is throttled to once per [MIN_INTERVAL_MS].
+ */
 @AndroidEntryPoint
 class SystemEventReceiver : BroadcastReceiver() {
     @Inject lateinit var work: WorkScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
+        handle(intent.action, { work.runSchedulesNow(it) }, { work.ensurePeriodic() }, System.currentTimeMillis())
+    }
+
+    companion object {
+        const val MIN_INTERVAL_MS = 60_000L
+        private val ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
-            -> {
-                work.runSchedulesNow(intent.action ?: "system")
-                work.ensurePeriodic()
-            }
+        )
+        private val lastRun = java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE)
+
+        internal fun resetThrottle() = lastRun.set(Long.MIN_VALUE)
+
+        internal fun handle(action: String?, runNow: (String) -> Unit, ensurePeriodic: () -> Unit, nowMs: Long) {
+            if (action !in ACTIONS) return
+            val last = lastRun.get()
+            if (last != Long.MIN_VALUE && nowMs - last in 0 until MIN_INTERVAL_MS) return
+            lastRun.set(nowMs)
+            runNow(action ?: "system")
+            ensurePeriodic()
         }
     }
 }
