@@ -221,6 +221,21 @@ class AguaCloudClientTest {
         assertEquals(0, BigDecimal(70).compareTo(after.waterSetpoint?.value))
     }
 
+    @Test fun writeIsNotRepeatedOn401() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val map = client.registerMap(d).map
+        val view = StoveView(StoveReading(map, client.readBuffer(d), Instant.EPOCH))
+        val writes = CommandPlanner.plan(view, StoveCommand.SetValue("power_set", BigDecimal(2)))
+        val oldToken = store.session!!.token
+        val statusPolls = cloud.count("/deviceJobStatus/")
+        cloud.revoked = true
+        assertFailsWith<StoveException.WriteAuthRejected> { client.write(d, writes) }
+        assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
+        assertEquals(statusPolls, cloud.count("/deviceJobStatus/"), "no status polling after 401")
+        assertTrue(oldToken != store.session!!.token, "token renewed for the next call")
+    }
+
     @Test fun writeWithoutCmdIsAnError() = runBlocking<Unit> {
         login()
         val d = device()
