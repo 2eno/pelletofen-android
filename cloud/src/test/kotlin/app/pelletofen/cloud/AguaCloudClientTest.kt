@@ -135,6 +135,20 @@ class AguaCloudClientTest {
         assertEquals("{}", cloud.bodies.first { it.first == "/deviceList" }.second)
     }
 
+    @Test fun devicesSkipsEntriesWithoutIdDevice() = runBlocking<Unit> {
+        login()
+        cloud.deviceListBody = """{"device":[{"id":1,"id_product":"P0"},"junk",{"id_device":"DEV1","id_product":"PROD1"},{"id_device":"DEV2"}]}"""
+        val list = client.devices()
+        assertEquals(listOf("DEV1"), list.map { it.idDevice })
+    }
+
+    @Test fun devicesWithOnlyInvalidEntriesIsProtocolError() = runBlocking<Unit> {
+        login()
+        cloud.deviceListBody = """{"device":[{"id":1,"id_product":"P0"},{"id_device":"DEV2"}]}"""
+        val e = runCatching { client.devices() }.exceptionOrNull()
+        assertTrue(e is StoveException.Protocol, "got $e")
+    }
+
     @Test fun registerMapSelectedById() = runBlocking<Unit> {
         login()
         val map = client.registerMap(device())

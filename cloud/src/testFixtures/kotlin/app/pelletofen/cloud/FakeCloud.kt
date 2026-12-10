@@ -23,6 +23,9 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
     var signupCode = 201
     var signupBody = "{}"
     var loginFailure: MockResponse? = null
+
+    /** Replaces the default deviceList answer when set. */
+    var deviceListBody: String? = null
     val buffer = mutableMapOf(33 to 4L, 3 to 62L, 32896 to 65L, 32828 to 1L, 32895 to 3L)
 
     val requests = CopyOnWriteArrayList<RecordedRequest>()
@@ -72,7 +75,7 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
             !authorized(request) -> json(401, """{"message":"token expired"}""")
             path == "/deviceList" -> json(
                 200,
-                """{"device":[{"id":11,"id_device":"DEV1","id_product":"PROD1","product_serial":"AABBCC","name":"Wohnzimmer",
+                deviceListBody ?: """{"device":[{"id":11,"id_device":"DEV1","id_product":"PROD1","product_serial":"AABBCC","name":"Wohnzimmer",
                    "is_online":true,"name_product":"New York 22","extra":{"x":1}}]}""",
             )
             path == "/deviceGetInfo" -> json(200, """{"device_info":[{"id_registers_map":99,"mac":"AA:BB"}]}""")
