@@ -178,7 +178,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 140 Tests im Kern,
-22 Cloud-Tests (MockWebServer), 69 App-Tests.
+22 Cloud-Tests (MockWebServer), 84 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
