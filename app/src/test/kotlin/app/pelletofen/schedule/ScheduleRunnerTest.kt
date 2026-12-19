@@ -11,6 +11,7 @@ import app.pelletofen.core.command.StoveCommand
 import app.pelletofen.core.schedule.ScheduleAction
 import app.pelletofen.core.schedule.ScheduleEntry
 import app.pelletofen.core.stove.StoveState
+import app.pelletofen.data.db.ExecutionLogEntity
 import app.pelletofen.data.schedule.ExecResult
 import java.math.BigDecimal
 import java.time.DayOfWeek
@@ -203,6 +204,85 @@ class ScheduleRunnerTest {
         runCatching { view() }
         runCatching { view() }
         assertEquals(1, notifications().count { it.extras.getString("android.title") == "Ofen offline: Demo-Ofen" })
+    }
+
+    private suspend fun insertRow(result: ExecResult, vararg actions: ScheduleAction, attempts: Int = 0) {
+        graph.settings.update { it.copy(catchUpMinutes = 60) }
+        graph.db.log().insert(
+            ExecutionLogEntity(
+                deviceKey = deviceKey,
+                occurrenceKey = "99@2026-11-30T05:50",
+                entryId = 99,
+                profileName = "Werktag",
+                scheduledAt = clock.now.toEpochMilli(),
+                executedAt = null,
+                actions = ScheduleAction.encode(actions.toList()),
+                result = result.name,
+                message = null,
+                attempts = attempts,
+            ),
+        )
+    }
+
+    @Test fun staleRunningRowWithReachedTargetIsNotWrittenAgain() = runBlocking<Unit> {
+        // the earlier write reached the stove (demo default is already 65 °C) before the process died
+        insertRow(ExecResult.RUNNING, ScheduleAction.WaterSetpoint(BigDecimal(65)))
+        at("06:05")
+        graph.runner.run()
+        val row = log().single()
+        assertEquals(ExecResult.ALREADY_SET.name, row.result)
+        assertEquals(1, row.attempts)
+        assertEquals(0, eepromWrites())
+    }
+
+    @Test fun staleRunningRowWithOpenTargetIsReadThenWrittenOnce() = runBlocking<Unit> {
+        insertRow(ExecResult.RUNNING, ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        at("06:05")
+        // stove unreachable: the read fails, so nothing may be written
+        graph.demo.offline = true
+        assertTrue(graph.runner.run().retryPending)
+        assertEquals(ExecResult.RETRY.name, log().single().result)
+        assertEquals(0, eepromWrites())
+        graph.demo.offline = false
+        at("06:06")
+        graph.runner.run()
+        assertEquals(ExecResult.SUCCESS.name, log().single().result)
+        assertEquals(1, eepromWrites())
+        assertEquals(0, BigDecimal(72).compareTo(view().waterSetpoint?.value))
+        at("06:07")
+        graph.runner.run()
+        assertEquals(1, eepromWrites())
+    }
+
+    @Test fun staleRunningRowStaysUntouchedWhileRecent() = runBlocking<Unit> {
+        insertRow(ExecResult.RUNNING, ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        at("05:55")
+        graph.runner.run()
+        assertEquals(ExecResult.RUNNING.name, log().single().result)
+        assertEquals(0, eepromWrites())
+    }
+
+    @Test fun retryRowWithReachedTargetIsNotWrittenAgain() = runBlocking<Unit> {
+        insertRow(ExecResult.RETRY, ScheduleAction.WaterSetpoint(BigDecimal(65)), attempts = 1)
+        at("05:52")
+        graph.runner.run()
+        val row = log().single()
+        assertEquals(ExecResult.ALREADY_SET.name, row.result)
+        assertEquals(2, row.attempts)
+        assertEquals(0, eepromWrites())
+    }
+
+    @Test fun retryRowWithOpenTargetIsWrittenOnceAfterRead() = runBlocking<Unit> {
+        insertRow(ExecResult.RETRY, ScheduleAction.WaterSetpoint(BigDecimal(72)), attempts = 1)
+        graph.demo.offline = true
+        at("05:52")
+        graph.runner.run()
+        assertEquals(0, eepromWrites())
+        graph.demo.offline = false
+        at("05:53")
+        graph.runner.run()
+        assertEquals(ExecResult.SUCCESS.name, log().single().result)
+        assertEquals(1, eepromWrites())
     }
 
     @Test fun modeActionNeedsExpertViewAtExecution() = runBlocking<Unit> {
