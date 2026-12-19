@@ -18,6 +18,7 @@ import app.pelletofen.data.db.RegisterMapEntity
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.di.ApplicationScope
 import app.pelletofen.util.DebugLog
+import app.pelletofen.util.Redactor
 import java.io.IOException
 import java.time.Clock
 import java.time.Duration
@@ -152,6 +153,7 @@ class StoveRepository @Inject constructor(
         try {
             val demo = settings.current().demoMode
             val devices = backendMutex.withLock { backends.backend().devices() }
+            devices.forEach { Redactor.know(it.id, it.idDevice, it.serial, it.mac, it.idRegistersMap) }
             localMutex.withLock {
                 db.devices().replace(demo, devices.mapIndexed { i, d -> DeviceEntity.of(d, demo, i) })
                 val current = state.selectedKey ?: settings.current().selectedDeviceKey
@@ -228,7 +230,7 @@ class StoveRepository @Inject constructor(
             throw e
         } catch (e: Exception) {
             val error = mapError(e)
-            log.w("read ${device.name} failed: ${error.message}")
+            log.w("read failed: ${error.message}")
             if (state.selectedKey == key) _state.update { it.copy(error = error) }
             listeners.forEach { l -> runCatching { l.onReadFailed(device, error) } }
             throw error
@@ -286,7 +288,7 @@ class StoveRepository @Inject constructor(
             }
             db.log().insertEeprom(EepromWriteEntity(deviceKey = key, timestamp = clock.millis(), source = source.name))
         }
-        log.i("write ${device.name}: ${writes.joinToString { "${it.key}=${it.value.toPlainString()} (raw ${it.raw})" }} [$source]")
+        log.i("write ${writes.joinToString { it.key }} [$source]")
         try {
             backendMutex.withLock { backends.backend().write(device, writes) }
         } catch (e: CancellationException) {
