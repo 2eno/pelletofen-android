@@ -38,7 +38,7 @@ object CrashReporter {
         }
     }
 
-    fun pendingCrash(context: Context): String? = file(context, CRASH).takeIf { it.exists() }?.readText()
+    fun pendingCrash(context: Context): String? = file(context, CRASH).takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() }
 
     fun clearCrash(context: Context) {
         file(context, CRASH).delete()
