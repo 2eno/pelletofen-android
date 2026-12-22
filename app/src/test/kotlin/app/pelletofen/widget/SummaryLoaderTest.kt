@@ -2,16 +2,13 @@ package app.pelletofen.widget
 
 import app.pelletofen.MutableClock
 import app.pelletofen.TestGraph
-import app.pelletofen.core.backend.StoveDevice
 import app.pelletofen.core.demo.DemoStove
 import app.pelletofen.core.stove.StoveState
-import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.db.DeviceEntity
 import app.pelletofen.data.db.LastReadingEntity
 import app.pelletofen.data.db.RegisterMapEntity
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -31,9 +28,10 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SummaryLoaderTest {
 
-    private val clock = MutableClock(TEST_TIME, ZoneId.of("UTC"))
+    private val testTime: Instant = Instant.ofEpochMilli(TEST_TIME) // 2024-11-19T22:13:20Z
+    private val clock = MutableClock(testTime, ZoneId.of("UTC"))
     private lateinit var graph: TestGraph
-    private val demoStove = DemoStove(TEST_TIME, ZoneId.of("UTC"), initialWater = 58.0)
+    private val clockZone = ZoneId.of("UTC")
 
     @Before fun setUp() {
         graph = TestGraph(clock = clock)
@@ -46,8 +44,25 @@ class SummaryLoaderTest {
     private val mapJson: String
         get() = DemoStove.registersJson
 
-    private fun rawJsonFor(offsetSeconds: Long = 0): String {
-        val raw = demoStove.read(TEST_TIME.plusSeconds(offsetSeconds)).raw
+    /** Build a heating demo stove: starts earlier, turns on, advances to testTime. */
+    private fun heatingDemoStove(): DemoStove {
+        val stove = DemoStove(testTime.minusSeconds(300), clockZone, initialWater = 58.0)
+        // Simulate the turn-on sequence (CHECK_UP → LOAD_PELLET → FLAME_LIGHT → WORK)
+        stove.read(testTime.minusSeconds(300)) // step 0: CHECK_UP
+        stove.read(testTime.minusSeconds(290)) // CHECK_UP at 10s
+        stove.read(testTime.minusSeconds(275)) // LOAD_PELLET at 15s
+        stove.read(testTime.minusSeconds(255)) // FLAME_LIGHT at 20s
+        stove.read(testTime.minusSeconds(200)) // WORK at 60s
+        return stove
+    }
+
+    /** Build a non-heating (off) demo stove. */
+    private fun offDemoStove(): DemoStove {
+        return DemoStove(testTime, clockZone, initialWater = 58.0)
+    }
+
+    private fun rawJsonFor(stove: DemoStove, offsetMillis: Long = 0): String {
+        val raw = stove.read(testTime.plusMillis(offsetMillis))
         return raw.entries.joinToString(",") { "\"${it.key}\":${it.value}" }.let { "{$it}" }
     }
 
@@ -69,18 +84,20 @@ class SummaryLoaderTest {
         )
     }
 
+    private val demoStove: DemoStove get() = heatingDemoStove()
+
     private suspend fun populateValid(
         deviceKey: String = "DEV1",
         name: String = "Testofen",
-        rawJson: String = rawJsonFor(),
-        mapJson: String = mapJson,
+        stove: DemoStove = heatingDemoStove(),
+        mapJson: String = this@SummaryLoaderTest.mapJson,
     ) {
         insertDevice(deviceKey, name)
         graph.db.cache().saveRegisterMap(
-            RegisterMapEntity(deviceKey = deviceKey, idRegistersMap = "99", json = mapJson, fetchedAt = TEST_TIME.toEpochMilli()),
+            RegisterMapEntity(deviceKey = deviceKey, idRegistersMap = "99", json = mapJson, fetchedAt = testTime.toEpochMilli()),
         )
         graph.db.cache().saveLastReading(
-            LastReadingEntity(deviceKey = deviceKey, rawJson = rawJson, timestamp = TEST_TIME.toEpochMilli()),
+            LastReadingEntity(deviceKey = deviceKey, rawJson = rawJsonFor(stove), timestamp = testTime.toEpochMilli()),
         )
         graph.settings.update { it.copy(selectedDeviceKey = deviceKey) }
     }
@@ -106,7 +123,7 @@ class SummaryLoaderTest {
     @Test fun noCachedMapReturnsNull() = runBlocking {
         insertDevice()
         graph.db.cache().saveLastReading(
-            LastReadingEntity(deviceKey = "DEV1", rawJson = rawJsonFor(), timestamp = TEST_TIME.toEpochMilli()),
+            LastReadingEntity(deviceKey = "DEV1", rawJson = rawJsonFor(heatingDemoStove()), timestamp = testTime.toEpochMilli()),
         )
         graph.settings.update { it.copy(selectedDeviceKey = "DEV1") }
         val result = graph.summary.load()
@@ -118,7 +135,7 @@ class SummaryLoaderTest {
     @Test fun noCachedReadingReturnsNull() = runBlocking {
         insertDevice()
         graph.db.cache().saveRegisterMap(
-            RegisterMapEntity(deviceKey = "DEV1", idRegistersMap = "99", json = mapJson, fetchedAt = TEST_TIME.toEpochMilli()),
+            RegisterMapEntity(deviceKey = "DEV1", idRegistersMap = "99", json = mapJson, fetchedAt = testTime.toEpochMilli()),
         )
         graph.settings.update { it.copy(selectedDeviceKey = "DEV1") }
         val result = graph.summary.load()
@@ -136,10 +153,10 @@ class SummaryLoaderTest {
     @Test fun corruptRawJsonReturnsNull() = runBlocking {
         insertDevice()
         graph.db.cache().saveRegisterMap(
-            RegisterMapEntity(deviceKey = "DEV1", idRegistersMap = "99", json = mapJson, fetchedAt = TEST_TIME.toEpochMilli()),
+            RegisterMapEntity(deviceKey = "DEV1", idRegistersMap = "99", json = mapJson, fetchedAt = testTime.toEpochMilli()),
         )
         graph.db.cache().saveLastReading(
-            LastReadingEntity(deviceKey = "DEV1", rawJson = "this is not json", timestamp = TEST_TIME.toEpochMilli()),
+            LastReadingEntity(deviceKey = "DEV1", rawJson = "this is not json", timestamp = testTime.toEpochMilli()),
         )
         graph.settings.update { it.copy(selectedDeviceKey = "DEV1") }
         val result = graph.summary.load()
@@ -156,7 +173,7 @@ class SummaryLoaderTest {
         assertEquals(StoveState.HEATING, result?.state)
         assertNotNull(result?.water)
         assertEquals(58, result.water.intValueExact())
-        assertEquals(TEST_TIME, result?.updated)
+        assertEquals(testTime, result?.updated)
     }
 
     // ── 7. demo mode filters non-demo devices ───────────────────────────
@@ -171,11 +188,12 @@ class SummaryLoaderTest {
         assertNull(result)
 
         // add cache for DEV1
+        val demoStove1 = heatingDemoStove()
         graph.db.cache().saveRegisterMap(
-            RegisterMapEntity(deviceKey = "DEV1", idRegistersMap = "99", json = mapJson, fetchedAt = TEST_TIME.toEpochMilli()),
+            RegisterMapEntity(deviceKey = "DEV1", idRegistersMap = "99", json = mapJson, fetchedAt = testTime.toEpochMilli()),
         )
         graph.db.cache().saveLastReading(
-            LastReadingEntity(deviceKey = "DEV1", rawJson = rawJsonFor(), timestamp = TEST_TIME.toEpochMilli()),
+            LastReadingEntity(deviceKey = "DEV1", rawJson = rawJsonFor(demoStove1), timestamp = testTime.toEpochMilli()),
         )
 
         val result2 = graph.summary.load()
@@ -200,10 +218,10 @@ class SummaryLoaderTest {
         insertDevice("DEV1", "FirstStove")
         insertDevice("DEV2", "SecondStove")
         graph.db.cache().saveRegisterMap(
-            RegisterMapEntity(deviceKey = "DEV2", idRegistersMap = "99", json = mapJson, fetchedAt = TEST_TIME.toEpochMilli()),
+            RegisterMapEntity(deviceKey = "DEV2", idRegistersMap = "99", json = mapJson, fetchedAt = testTime.toEpochMilli()),
         )
         graph.db.cache().saveLastReading(
-            LastReadingEntity(deviceKey = "DEV2", rawJson = rawJsonFor(), timestamp = TEST_TIME.toEpochMilli()),
+            LastReadingEntity(deviceKey = "DEV2", rawJson = rawJsonFor(heatingDemoStove()), timestamp = testTime.toEpochMilli()),
         )
         graph.settings.update { it.copy(selectedDeviceKey = "DEV2") }
 
