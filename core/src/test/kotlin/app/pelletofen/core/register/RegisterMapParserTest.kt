@@ -70,4 +70,42 @@ class RegisterMapParserTest {
         assertNull(def.readonly)
         assertTrue(def.encVal.isEmpty())
     }
+
+    @Test fun fractionalOrOverflowingOffsetAndMaskMakeRegisterUnusable() {
+        listOf(
+            """{"reg_key":"x_set","offset":10.5,"set_min":1,"set_max":5}""",
+            """{"reg_key":"x_set","offset":4294967306,"set_min":1,"set_max":5}""",
+            """{"reg_key":"x_set","offset":10,"mask":255.9,"set_min":1,"set_max":5}""",
+            """{"reg_key":"x_set","offset":10,"mask":18446744073709551871,"set_min":1,"set_max":5}""",
+        ).forEach { assertNull(RegisterMapParser.parseRegister(obj(it)), it) }
+    }
+
+    @Test fun malformedLimitsMakeRegisterUnusable() {
+        listOf(
+            """{"reg_key":"x_set","offset":10,"set_min":"abc","set_max":5}""",
+            """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":"1e999999999999"}""",
+            """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":5,"step":"x"}""",
+            """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":5,"step":0}""",
+            """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":5,"step":-1}""",
+        ).forEach { assertNull(RegisterMapParser.parseRegister(obj(it)), it) }
+    }
+
+    @Test fun integralDecimalOffsetAndFractionalLimitsStillParse() {
+        val def = assertNotNull(
+            RegisterMapParser.parseRegister(
+                obj("""{"reg_key":"x_set","offset":"10.0","mask":255,"set_min":0.5,"set_max":5.5,"step":0.5}"""),
+            ),
+        )
+        assertEquals(10, def.offset)
+        assertEquals(255L, def.mask)
+    }
+
+    @Test fun skippedRegisterIsNotInMap() {
+        val map = RegisterMapParser.parse(
+            """[{"reg_key":"ok_set","offset":1,"set_min":1,"set_max":5},
+               {"reg_key":"bad_set","offset":2.5,"set_min":1,"set_max":5}]""",
+        )
+        assertNull(map["bad_set"])
+        assertNotNull(map["ok_set"])
+    }
 }
