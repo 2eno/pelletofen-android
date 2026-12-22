@@ -27,12 +27,12 @@ class ScheduleRepository @Inject constructor(private val db: AppDatabase) {
         dao.observeProfiles(deviceKey),
         dao.observeEntries(deviceKey),
         dao.observeExceptions(deviceKey),
-    ) { p, e, x -> ScheduleSet(p.map { it.toModel() }, e.map { it.toModel() }, x.map { it.toModel() }) }
+    ) { p, e, x -> ScheduleSet(p.map { it.toModel() }, e.mapNotNull { it.toModelOrNull() }, x.mapNotNull { it.toModelOrNull() }) }
 
     suspend fun load(deviceKey: String): ScheduleSet = ScheduleSet(
         dao.profiles(deviceKey).map { it.toModel() },
-        dao.entries(deviceKey).map { it.toModel() },
-        dao.exceptions(deviceKey).map { it.toModel() },
+        dao.entries(deviceKey).mapNotNull { it.toModelOrNull() },
+        dao.exceptions(deviceKey).mapNotNull { it.toModelOrNull() },
     )
 
     /** Devices that have at least one profile. */
@@ -54,7 +54,7 @@ class ScheduleRepository @Inject constructor(private val db: AppDatabase) {
 
     suspend fun profile(id: Long): ProfileEntity? = dao.profile(id)
 
-    suspend fun entry(id: Long): ScheduleEntry? = dao.entry(id)?.toModel()
+    suspend fun entry(id: Long): ScheduleEntry? = dao.entry(id)?.toModelOrNull()
 
     suspend fun saveEntry(entry: ScheduleEntry): Long {
         val entity = ScheduleEntryEntity(
@@ -104,6 +104,11 @@ class ScheduleRepository @Inject constructor(private val db: AppDatabase) {
 }
 
 fun ProfileEntity.toModel() = Profile(id, name, active)
+
+/** Rows with out-of-range stored values (corrupt) yield null instead of throwing, so one bad row cannot hide all schedules. */
+fun ScheduleEntryEntity.toModelOrNull(): ScheduleEntry? = runCatching { toModel() }.getOrNull()
+
+fun ScheduleExceptionEntity.toModelOrNull(): DayException? = runCatching { toModel() }.getOrNull()
 
 fun ScheduleEntryEntity.toModel() = ScheduleEntry(
     id = id,
