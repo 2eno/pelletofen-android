@@ -290,11 +290,11 @@ class AguaCloudClient(
                 return (msg ?: text?.takeIf { json !is JsonObject })?.replace(Regex("\\s+"), " ")?.trim()?.take(160)?.takeIf { it.isNotEmpty() }
             }
 
-        fun describe(): String = when (val j = json) {
-            is JsonObject -> "keys " + j.keys.sorted().joinToString(",")
+        fun describe(): String = when (json) {
+            is JsonObject -> "keys " + json.keys.sorted().joinToString(",")
+            is JsonPrimitive -> "JSON scalar"
             null -> if (text.isNullOrBlank()) "empty body" else "non-JSON body"
-            is JsonPrimitive -> j.content
-            else -> "JSON ${j::class.simpleName}"
+            else -> "JSON ${json::class.simpleName}"
         }
     }
 

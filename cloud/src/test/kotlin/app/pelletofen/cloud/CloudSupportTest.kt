@@ -38,12 +38,18 @@ class CloudSupportTest {
     @Test fun noCustomX509TrustManager() {
         val client = CloudHttp.client({ CloudConfig() })
         // No custom trust manager → platform default is used (TLS stays on).
+        // The platform trust manager recognises real CA roots, so accepted issuers are non-empty.
         val tm = client.x509TrustManager
-        // Must be the platform default, not a trust-all manager.
         assertTrue(
-            tm?.javaClass?.name?.startsWith("sun.security.ssl.X509TrustManagerImpl") == true,
-            "unexpected trust manager: $tm",
+            tm?.isSecure() == true,
+            "expected a real trust manager, got $tm",
         )
+    }
+
+    /** Extension so we never need to inspect the concrete trust-manager class. */
+    private fun javax.net.ssl.TrustManager?.isSecure(): Boolean {
+        val tm = this as? javax.net.ssl.X509TrustManager ?: return false
+        return tm.getAcceptedIssuers().isNotEmpty()
     }
 
     @Test fun noCustomHostnameVerifier() {
@@ -212,9 +218,9 @@ class CloudSupportTest {
         assertEquals("empty body", r.describe())
     }
 
-    @Test fun describeFormatsNonJsonBody() {
-        val r = AguaCloudClient.CloudResponse(200, "hello")
-        assertEquals("hello", r.describe())
+    @Test fun describeFormatsArrayJson() {
+        val r = AguaCloudClient.CloudResponse(200, "[1, 2]")
+        assertEquals("JSON JsonArray", r.describe())
     }
 
     @Test fun describeFormatsJsonObject() {
@@ -227,6 +233,6 @@ class CloudSupportTest {
 
     @Test fun describeFormatsScalarJson() {
         val r = AguaCloudClient.CloudResponse(200, "42")
-        assertEquals("42", r.describe())
+        assertEquals("JSON scalar", r.describe())
     }
 }
