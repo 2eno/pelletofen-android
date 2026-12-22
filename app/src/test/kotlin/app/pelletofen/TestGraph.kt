@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import okhttp3.OkHttpClient
 
 /** Hand-wired object graph for Robolectric tests (no Hilt, no Keystore). */
 class TestGraph(
@@ -39,6 +40,7 @@ class TestGraph(
     val clock: Clock = Clock.systemDefaultZone(),
     listeners: Set<ReadingListener> = emptySet(),
     timing: RepositoryTiming = FAST,
+    httpBuilder: OkHttpClient.Builder = OkHttpClient.Builder(),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val context: Context = ApplicationProvider.getApplicationContext()
@@ -50,7 +52,7 @@ class TestGraph(
     val demo = DemoBackend(clock, latencyMillis = 0)
     val factory = CloudClientFactory { config, provider ->
         AguaCloudClient(
-            api = AguaCloudClient.api(cloudUrl ?: config.baseUrl, CloudHttp.client(provider)),
+            api = AguaCloudClient.api(cloudUrl ?: config.baseUrl, CloudHttp.client(provider, httpBuilder)),
             config = provider,
             sessions = secrets,
             credentials = secrets,
