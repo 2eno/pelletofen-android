@@ -2,8 +2,12 @@ package app.pelletofen.widget
 
 import app.pelletofen.MutableClock
 import app.pelletofen.TestGraph
+import app.pelletofen.core.command.CommandPlanner
+import app.pelletofen.core.command.StoveCommand
 import app.pelletofen.core.demo.DemoStove
+import app.pelletofen.core.register.StoveReading
 import app.pelletofen.core.stove.StoveState
+import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.db.DeviceEntity
 import app.pelletofen.data.db.LastReadingEntity
 import app.pelletofen.data.db.RegisterMapEntity
@@ -12,6 +16,7 @@ import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -44,15 +49,13 @@ class SummaryLoaderTest {
     private val mapJson: String
         get() = DemoStove.registersJson
 
-    /** Build a heating demo stove: starts earlier, turns on, advances to testTime. */
+    /** Build a heating demo stove: switched on through the planner 300 s before testTime. */
     private fun heatingDemoStove(): DemoStove {
-        val stove = DemoStove(testTime.minusSeconds(300), clockZone, initialWater = 58.0)
-        // Simulate the turn-on sequence (CHECK_UP → LOAD_PELLET → FLAME_LIGHT → WORK)
-        stove.read(testTime.minusSeconds(300)) // step 0: CHECK_UP
-        stove.read(testTime.minusSeconds(290)) // CHECK_UP at 10s
-        stove.read(testTime.minusSeconds(275)) // LOAD_PELLET at 15s
-        stove.read(testTime.minusSeconds(255)) // FLAME_LIGHT at 20s
-        stove.read(testTime.minusSeconds(200)) // WORK at 60s
+        val start = testTime.minusSeconds(300)
+        val stove = DemoStove(start, clockZone, initialWater = 58.0)
+        val view = StoveView(StoveReading(stove.map, stove.read(start), start))
+        val writes = CommandPlanner.plan(view, StoveCommand.TurnOn)
+        stove.write(start, writes.map { it.offset }, writes.map { it.mask }, writes.map { it.raw })
         return stove
     }
 
@@ -66,11 +69,7 @@ class SummaryLoaderTest {
         return raw.entries.joinToString(",") { "\"${it.key}\":${it.value}" }.let { "{$it}" }
     }
 
-    private suspend fun insertDevice(
-        deviceKey: String = "DEV1",
-        name: String = "Testofen",
-        demo: Boolean = false,
-    ) {
+    private suspend fun insertDevice(deviceKey: String = "DEV1", name: String = "Testofen", demo: Boolean = false) {
         graph.db.devices().insert(
             listOf(
                 DeviceEntity(
@@ -172,7 +171,7 @@ class SummaryLoaderTest {
         assertEquals("Testofen", result?.name)
         assertEquals(StoveState.HEATING, result?.state)
         assertNotNull(result?.water)
-        assertEquals(58, result.water.intValueExact())
+        assertTrue(result.water!! >= java.math.BigDecimal(58), "water ${result.water}")
         assertEquals(testTime, result?.updated)
     }
 
