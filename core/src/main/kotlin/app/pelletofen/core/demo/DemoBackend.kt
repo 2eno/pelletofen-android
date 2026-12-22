@@ -25,6 +25,11 @@ class DemoBackend(
     @Volatile
     var offline: Boolean = false
 
+    /** Number of write calls received (tests assert that read-only paths never write). */
+    @Volatile
+    var writeCalls: Int = 0
+        private set
+
     val devices = listOf(
         StoveDevice(
             id = "1",
@@ -70,6 +75,7 @@ class DemoBackend(
     }
 
     override suspend fun write(device: StoveDevice, writes: List<RegisterWrite>) {
+        writeCalls++
         delay(latencyMillis)
         if (offline) throw StoveException.WriteNotConfirmed("timeout")
         mutex.withLock {
