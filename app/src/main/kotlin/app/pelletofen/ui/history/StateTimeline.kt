@@ -59,7 +59,7 @@ fun StateTimeline(rows: List<Measurement>, from: Instant, to: Instant, zone: Zon
     val locale = LocalConfiguration.current.locales[0]
     val timeFmt = DateTimeFormatter.ofPattern(if (span <= Duration.ofDays(1)) "HH:mm" else "EEE", locale).withZone(zone)
     fun hm(d: Duration) = "${d.toHours()} h ${d.toMinutes() % 60} min"
-    val summary = states.joinToString(", ") { "${labels[it]}: ${hm(durations[it.name]!!)}" }
+    val summary = states.joinToString(", ") { "${labels[it]}: ${hm(durations[it.name] ?: Duration.ZERO)}" }
     Column {
         Canvas(Modifier.fillMaxWidth().height(56.dp).clearAndSetSemantics { contentDescription = summary }) {
             val left = 8.dp.toPx()
@@ -90,7 +90,7 @@ fun StateTimeline(rows: List<Measurement>, from: Instant, to: Instant, zone: Zon
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(colors.getValue(s)))
                     Spacer(Modifier.width(4.dp))
-                    Text("${labels[s]} ${hm(durations[s.name]!!)}", style = MaterialTheme.typography.labelMedium)
+                    Text("${labels[s]} ${hm(durations[s.name] ?: Duration.ZERO)}", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

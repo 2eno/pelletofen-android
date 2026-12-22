@@ -22,6 +22,21 @@ data class Measurement(
     val temps: Map<String, Double> = emptyMap(),
 )
 
+/** Replaces NaN and infinite values (corrupt data) with "no value", so display code never has to handle them. */
+fun Measurement.finiteOnly(): Measurement {
+    fun Double?.ok() = this?.takeIf { it.isFinite() }
+    return copy(
+        waterTemp = waterTemp.ok(),
+        waterSetpoint = waterSetpoint.ok(),
+        flueTemp = flueTemp.ok(),
+        powerLevel = powerLevel.ok(),
+        realPower = realPower.ok(),
+        roomTemp = roomTemp.ok(),
+        roomSetpoint = roomSetpoint.ok(),
+        temps = temps.filterValues { it.isFinite() },
+    )
+}
+
 object HistoryCsv {
     private val header = listOf(
         "timestamp", "local_time", "state", "status_text", "water_c", "water_setpoint_c", "flue_gas_c", "power_level", "real_power",

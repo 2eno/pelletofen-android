@@ -63,13 +63,15 @@ fun LazyListScope.todayTab(ui: SchedulesUi, onEditEntry: (Long, Long) -> Unit) {
                     stringResource(R.string.today_title, "${dayLong(ui.today.dayOfWeek)}, ${ui.today.dayOfMonth}.${ui.today.monthValue}."),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                val current = segments.lastOrNull { !it.from.isAfter(ui.now) } ?: segments.first()
-                Text(
-                    stringResource(R.string.today_now, segmentText(current, ui, withEnd = true)),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag("today_now_text"),
-                )
+                val current = segments.lastOrNull { !it.from.isAfter(ui.now) } ?: segments.firstOrNull()
+                if (current != null) {
+                    Text(
+                        stringResource(R.string.today_now, segmentText(current, ui, withEnd = true)),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("today_now_text"),
+                    )
+                }
                 DayBar(segments, ui, onEditEntry)
                 Text(stringResource(R.string.today_plan_hint), style = MaterialTheme.typography.bodySmall)
             }
