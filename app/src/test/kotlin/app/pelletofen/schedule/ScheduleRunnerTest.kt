@@ -94,6 +94,14 @@ class ScheduleRunnerTest {
         assertEquals(1, eepromWrites())
     }
 
+    @Test fun corruptStoredNumberSkipsWholeEntryWithoutWriting() = runBlocking<Unit> {
+        addEntry("06:00", ScheduleAction.Power(true), ScheduleAction.WaterSetpoint("abc"), ScheduleAction.PowerLevel(BigDecimal(4)))
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(ExecResult.SKIPPED.name, log().single().result)
+        assertEquals(0, eepromWrites())
+    }
+
     @Test fun valuesAlreadySetAreNotWrittenAgain() = runBlocking<Unit> {
         addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(65)), ScheduleAction.Power(false))
         at("06:00:10")

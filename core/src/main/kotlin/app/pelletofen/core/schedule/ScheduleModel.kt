@@ -19,6 +19,15 @@ sealed interface ScheduleAction {
     /** Actions with the same group key replace each other (catch-up keeps only the latest). */
     val groupKey: String get() = type.name
 
+    /** False if the stored number text of a setpoint/level/mode action cannot be parsed (corrupt row). */
+    val isValid: Boolean get() = when (this) {
+        is Power -> true
+        is WaterSetpoint -> decimal != null
+        is PowerLevel -> decimal != null
+        is RoomSetpoint -> decimal != null
+        is SetMode -> decimal != null
+    }
+
     @Serializable
     @SerialName("power")
     data class Power(val on: Boolean) : ScheduleAction {
@@ -31,7 +40,7 @@ sealed interface ScheduleAction {
         constructor(value: BigDecimal) : this(value.stripTrailingZeros().toPlainString())
 
         override val type get() = ActionType.WATER_SETPOINT
-        val decimal: BigDecimal get() = BigDecimal(value)
+        val decimal: BigDecimal? get() = value.toBigDecimalOrNull()
     }
 
     @Serializable
@@ -40,7 +49,7 @@ sealed interface ScheduleAction {
         constructor(value: BigDecimal) : this(value.stripTrailingZeros().toPlainString())
 
         override val type get() = ActionType.POWER_LEVEL
-        val decimal: BigDecimal get() = BigDecimal(value)
+        val decimal: BigDecimal? get() = value.toBigDecimalOrNull()
     }
 
     @Serializable
@@ -49,7 +58,7 @@ sealed interface ScheduleAction {
         constructor(value: BigDecimal) : this(value.stripTrailingZeros().toPlainString())
 
         override val type get() = ActionType.ROOM_SETPOINT
-        val decimal: BigDecimal get() = BigDecimal(value)
+        val decimal: BigDecimal? get() = value.toBigDecimalOrNull()
     }
 
     /**
@@ -63,7 +72,7 @@ sealed interface ScheduleAction {
 
         override val type get() = ActionType.MODE
         override val groupKey: String get() = "MODE:$key"
-        val decimal: BigDecimal get() = BigDecimal(value)
+        val decimal: BigDecimal? get() = value.toBigDecimalOrNull()
     }
 
     companion object {

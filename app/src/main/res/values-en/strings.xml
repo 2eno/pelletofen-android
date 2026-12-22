@@ -242,6 +242,7 @@
     <string name="issue_not_supported">%1$s is not supported by this stove.</string>
     <string name="issue_range">%1$s must be between %2$s and %3$s (limits of the register map).</string>
     <string name="issue_step">%1$s must be a multiple of %2$s.</string>
+    <string name="issue_invalid_value">%1$s has no valid number.</string>
     <string name="days_daily">daily</string>
     <string name="days_none">no days</string>
     <string name="days_workdays">Mon–Fri</string>
@@ -251,6 +252,7 @@
     <string name="action_water_short">Water %1$s</string>
     <string name="action_room_short">Room %1$s</string>
     <string name="action_level_short">Level %1$s</string>
+    <string name="action_invalid_short">Invalid value</string>
     <string name="week_title">This week</string>
     <string name="week_legend">Orange: turn on (bar = planned heating time) · Grey: turn off · Blue: setpoints only. Exceptions are taken into account.</string>
     <string name="week_no_actions">no actions</string>

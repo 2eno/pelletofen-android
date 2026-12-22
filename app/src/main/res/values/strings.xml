@@ -262,6 +262,7 @@
     <string name="issue_not_supported">%1$s wird von diesem Ofen nicht unterstützt.</string>
     <string name="issue_range">%1$s muss zwischen %2$s und %3$s liegen (Grenzen der Registerkarte).</string>
     <string name="issue_step">%1$s muss ein Vielfaches von %2$s sein.</string>
+    <string name="issue_invalid_value">%1$s hat keinen gültigen Zahlenwert.</string>
     <string name="days_daily">täglich</string>
     <string name="days_none">keine Tage</string>
     <string name="days_workdays">Mo–Fr</string>
@@ -271,6 +272,7 @@
     <string name="action_water_short">Wasser %1$s</string>
     <string name="action_room_short">Raum %1$s</string>
     <string name="action_level_short">Stufe %1$s</string>
+    <string name="action_invalid_short">Ungültiger Wert</string>
     <string name="week_title">Diese Woche</string>
     <string name="week_legend">Orange: Einschalten (Balken = geplante Heizzeit) · Grau: Ausschalten · Blau: nur Sollwerte. Ausnahmen sind berücksichtigt.</string>
     <string name="week_no_actions">keine Aktionen</string>

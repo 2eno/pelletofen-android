@@ -128,7 +128,7 @@ data class EntryDraft(
             water = e.actions.filterIsInstance<ScheduleAction.WaterSetpoint>().firstOrNull()?.decimal,
             level = e.actions.filterIsInstance<ScheduleAction.PowerLevel>().firstOrNull()?.decimal,
             room = e.actions.filterIsInstance<ScheduleAction.RoomSetpoint>().firstOrNull()?.decimal,
-            modes = e.actions.filterIsInstance<ScheduleAction.SetMode>().associate { it.key to it.decimal },
+            modes = e.actions.filterIsInstance<ScheduleAction.SetMode>().mapNotNull { m -> m.decimal?.let { d -> m.key to d } }.toMap(),
             enabled = e.enabled,
         )
     }
@@ -558,6 +558,7 @@ private fun issueText(issue: ScheduleIssue, unit: TemperatureUnit): String = whe
         if (issue.type == ActionType.POWER_LEVEL) issue.min.toPlainString() else Units.temperature(issue.min, unit),
         if (issue.type == ActionType.POWER_LEVEL) issue.max.toPlainString() else Units.temperature(issue.max, unit),
     )
+    is ScheduleIssue.InvalidValue -> stringResource(R.string.issue_invalid_value, typeLabel(issue.type))
     is ScheduleIssue.InvalidStep -> stringResource(R.string.issue_step, typeLabel(issue.type), issue.step.toPlainString())
 }
 

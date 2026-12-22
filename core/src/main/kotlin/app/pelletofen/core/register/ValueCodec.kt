@@ -58,7 +58,7 @@ object ValueCodec {
         val word = if (def.isHex) {
             if (raw < 0) throw WriteRejection.DoesNotFit(def.key, raw)
             // 23 → 0x23: the decimal digits are written as hex digits (BCD).
-            raw.toString().toLong(16)
+            raw.toString().toLongOrNull(16) ?: throw WriteRejection.DoesNotFit(def.key, raw)
         } else {
             raw
         }

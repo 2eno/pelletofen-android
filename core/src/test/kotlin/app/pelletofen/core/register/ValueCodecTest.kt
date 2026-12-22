@@ -88,6 +88,16 @@ class ValueCodecTest {
         assertEquals(0x26L, ValueCodec.encode(year, dec("2026"), limitValueRaw = true))
     }
 
+    @Test fun encodeHexTooLargeForBcdIsRejectedNotThrown() {
+        val d = def(hex = true).copy(setMax = dec("1000000000000000000"))
+        // 10^17 as decimal digits does not fit into a Long when read as hex digits
+        assertFailsWith<WriteRejection.DoesNotFit> { ValueCodec.encode(d, dec("100000000000000000"), limitValueRaw = true) }
+    }
+
+    @Test fun decodeNonBcdHexDigitsIsUnknown() {
+        assertNull(ValueCodec.decode(def(hex = true), 0x1A))
+    }
+
     @Test fun rawLimitsForClockRegisters() {
         val year = def(key = "calendar_year_set", formula = "#+2000", inverse = "#-2000", min = 15, max = 50, hex = true)
         // 2026 is outside 15..50 as input value, but the raw value 26 is inside
