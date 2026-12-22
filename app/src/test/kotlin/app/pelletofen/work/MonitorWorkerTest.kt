@@ -11,7 +11,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import app.pelletofen.TestGraph
 import app.pelletofen.data.db.DeviceEntity
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -122,11 +121,11 @@ class MonitorWorkerTest {
         g.db.devices().insert(listOf(DeviceEntity("demo-1", "1", "demo-1", "demo", "Demo", null, null, true, "demo", null, true, 0)))
         var result: ListenableWorker.Result? = null
         val job = async(start = CoroutineStart.UNDISPATCHED) { result = worker(g).doWork() }
-        delay(200) // the worker is now waiting for the (slow) read
+        delay(500) // give the worker time to reach the (60 s) read; it must still be running
+        assertTrue(job.isActive)
         job.cancelAndJoin()
         assertTrue(job.isCancelled)
         assertEquals(null, result)
-        assertFalse(job.isCompleted && result != null)
         assertNoWrites(g)
     }
 }
