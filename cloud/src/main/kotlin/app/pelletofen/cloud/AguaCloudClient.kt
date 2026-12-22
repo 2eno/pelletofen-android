@@ -287,12 +287,13 @@ class AguaCloudClient(
             get() {
                 val obj = json as? JsonObject
                 val msg = listOf("message", "error", "msg", "detail", "description").firstNotNullOfOrNull { obj?.text(it) }
-                return (msg ?: text?.takeIf { json == null })?.replace(Regex("\\s+"), " ")?.trim()?.take(160)?.takeIf { it.isNotEmpty() }
+                return (msg ?: text?.takeIf { json !is JsonObject })?.replace(Regex("\\s+"), " ")?.trim()?.take(160)?.takeIf { it.isNotEmpty() }
             }
 
         fun describe(): String = when (val j = json) {
             is JsonObject -> "keys " + j.keys.sorted().joinToString(",")
             null -> if (text.isNullOrBlank()) "empty body" else "non-JSON body"
+            is JsonPrimitive -> j.content
             else -> "JSON ${j::class.simpleName}"
         }
     }

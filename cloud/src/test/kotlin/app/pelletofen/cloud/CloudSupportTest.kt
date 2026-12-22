@@ -1,15 +1,14 @@
 package app.pelletofen.cloud
 
-import okhttp3.MediaType.Companion.toMediaType
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Tests for CloudHttp, CloudHeaders and CloudResponse.serverMessage.
@@ -39,7 +38,12 @@ class CloudSupportTest {
     @Test fun noCustomX509TrustManager() {
         val client = CloudHttp.client({ CloudConfig() })
         // No custom trust manager → platform default is used (TLS stays on).
-        assertNull(client.x509TrustManager)
+        val tm = client.x509TrustManager
+        // Must be the platform default, not a trust-all manager.
+        assertTrue(
+            tm?.javaClass?.name?.startsWith("sun.security.ssl.X509TrustManagerImpl") == true,
+            "unexpected trust manager: $tm",
+        )
     }
 
     @Test fun noCustomHostnameVerifier() {
@@ -51,7 +55,7 @@ class CloudSupportTest {
         val className = verifier.javaClass.name
         assertTrue(
             !className.contains("AcceptAll", ignoreCase = true) &&
-            !className.contains("AllHostnames", ignoreCase = true),
+                !className.contains("AllHostnames", ignoreCase = true),
             "unexpected hostname verifier: $className",
         )
     }
@@ -96,13 +100,17 @@ class CloudSupportTest {
 
     @Test fun headersInterceptorSetsJsonContentTypeNoCharset() {
         val config = CloudConfig(customerCode = "015142", brandId = "1")
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
         val requestBody = "{}".toRequestBody(CloudHeaders.JSON)
         val request = okhttp3.Request.Builder()
             .url(server.url("/"))
             .post(requestBody)
             .build()
 
-        CloudHttp.client({ config }).newCall(request).execute().close()
+        val builder = okhttp3.OkHttpClient.Builder()
+            .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
+        val client = CloudHttp.client({ config }, builder)
+        client.newCall(request).execute().close()
 
         val recorded = server.takeRequest()
         assertEquals("application/json", recorded.getHeader("Content-Type"))
@@ -130,7 +138,7 @@ class CloudSupportTest {
     }
 
     @Test fun serverMessageNonJsonBodyTrimmedAndTruncated() {
-        val longText = "  Too  long  error  message  that  should  be  truncated  because  it  exceeds  one  hundred  sixty  characters  wow  "
+        val longText = "  " + "x".repeat(170) + "  "
         val r = AguaCloudClient.CloudResponse(200, longText)
         assertEquals(160, r.serverMessage!!.length)
     }
@@ -206,7 +214,7 @@ class CloudSupportTest {
 
     @Test fun describeFormatsNonJsonBody() {
         val r = AguaCloudClient.CloudResponse(200, "hello")
-        assertEquals("non-JSON body", r.describe())
+        assertEquals("hello", r.describe())
     }
 
     @Test fun describeFormatsJsonObject() {
@@ -219,6 +227,6 @@ class CloudSupportTest {
 
     @Test fun describeFormatsScalarJson() {
         val r = AguaCloudClient.CloudResponse(200, "42")
-        assertEquals("JSON JsonPrimitive", r.describe())
+        assertEquals("42", r.describe())
     }
 }
