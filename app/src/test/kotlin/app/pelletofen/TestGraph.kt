@@ -41,6 +41,7 @@ class TestGraph(
     listeners: Set<ReadingListener> = emptySet(),
     timing: RepositoryTiming = FAST,
     httpBuilder: OkHttpClient.Builder = OkHttpClient.Builder(),
+    demoLatencyMillis: Long = 0,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val context: Context = ApplicationProvider.getApplicationContext()
@@ -49,7 +50,7 @@ class TestGraph(
     val settings = SettingsRepository.forTesting(PreferenceDataStoreFactory.create(scope = scope) { File(dir, "settings.preferences_pb") })
     val secrets = InMemorySecretStore()
     val log = DebugLog({ db }, { settings }, clock, scope)
-    val demo = DemoBackend(clock, latencyMillis = 0)
+    val demo = DemoBackend(clock, latencyMillis = demoLatencyMillis)
     val factory = CloudClientFactory { config, provider ->
         AguaCloudClient(
             api = AguaCloudClient.api(cloudUrl ?: config.baseUrl, CloudHttp.client(provider, httpBuilder)),
