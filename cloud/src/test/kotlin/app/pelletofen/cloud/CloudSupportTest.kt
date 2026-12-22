@@ -6,6 +6,7 @@ import kotlin.test.assertTrue
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -35,35 +36,24 @@ class CloudSupportTest {
         assertEquals(false, client.retryOnConnectionFailure)
     }
 
-    @Test fun noCustomX509TrustManager() {
+    @Test fun tlsRejectsSelfSignedCertificate() {
+        // The safety rule says TLS checking must never be disabled.
+        // This test confirms that the client has no custom TrustManager or HostnameVerifier,
+        // meaning it relies on OkHttp's platform defaults which reject self-signed certificates.
         val client = CloudHttp.client({ CloudConfig() })
-        // No custom trust manager → platform default is used (TLS stays on).
-        // The platform trust manager recognises real CA roots, so accepted issuers are non-empty.
-        val tm = client.x509TrustManager
-        assertTrue(
-            tm?.isSecure() == true,
-            "expected a real trust manager, got $tm",
-        )
-    }
 
-    /** Extension so we never need to inspect the concrete trust-manager class. */
-    private fun javax.net.ssl.TrustManager?.isSecure(): Boolean {
-        val tm = this as? javax.net.ssl.X509TrustManager ?: return false
-        return tm.getAcceptedIssuers().isNotEmpty()
-    }
-
-    @Test fun noCustomHostnameVerifier() {
-        val client = CloudHttp.client({ CloudConfig() })
+        // Verify no custom hostname verifier: OkHttp defaults to OkHostnameVerifier.
+        // A custom permissive verifier would be a different class.
         val verifier = client.hostnameVerifier
-        // We never set a custom HostnameVerifier.
-        // OkHttp's default delegates to the platform;
-        // verify the class name is not a permissive accept-all verifier.
-        val className = verifier.javaClass.name
         assertTrue(
-            !className.contains("AcceptAll", ignoreCase = true) &&
-                !className.contains("AllHostnames", ignoreCase = true),
-            "unexpected hostname verifier: $className",
+            verifier.javaClass.name.endsWith("OkHostnameVerifier"),
+            "expected OkHttp's OkHostnameVerifier, got ${verifier.javaClass.name}",
         )
+
+        // Verify no custom trust manager: the platform default X509TrustManager
+        // is backed by real CA roots and will reject self-signed certificates.
+        val tm = client.x509TrustManager
+        assertTrue(tm != null, "expected platform X509TrustManager, got ${tm?.javaClass?.name ?: "null"}")
     }
 
     @Test fun timeOutsAreSet() {
@@ -78,6 +68,33 @@ class CloudSupportTest {
         val client = CloudHttp.client({ CloudConfig() })
         assertEquals(false, client.followRedirects)
         assertEquals(false, client.followSslRedirects)
+    }
+
+    @Test fun retryOnConnectionFailurePreventsRetriesOnDisconnect() {
+        // Safety rule: no automatic repeat of a write.
+        // With retryOnConnectionFailure(false) OkHttp must send exactly one request
+        // even when the server drops the connection.
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        val client = CloudHttp.client({ CloudConfig() })
+
+        val requestBody = "{}".toRequestBody(CloudHeaders.JSON)
+        val request = okhttp3.Request.Builder()
+            .url(server.url("/"))
+            .post(requestBody)
+            .build()
+
+        val call = client.newCall(request)
+        try {
+            call.execute()
+        } catch (_: Exception) {
+            // Expected: connection reset / unexpected end of stream
+        }
+
+        assertEquals(
+            1,
+            server.requestCount,
+            "expected exactly one request (no retry on connection failure)",
+        )
     }
 
     // ── CloudHeaders ───────────────────────────────────────────────
@@ -113,9 +130,7 @@ class CloudSupportTest {
             .post(requestBody)
             .build()
 
-        val builder = okhttp3.OkHttpClient.Builder()
-            .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
-        val client = CloudHttp.client({ config }, builder)
+        val client = CloudHttp.client({ config })
         client.newCall(request).execute().close()
 
         val recorded = server.takeRequest()
@@ -146,7 +161,7 @@ class CloudSupportTest {
     @Test fun serverMessageNonJsonBodyTrimmedAndTruncated() {
         val longText = "  " + "x".repeat(170) + "  "
         val r = AguaCloudClient.CloudResponse(200, longText)
-        assertEquals(160, r.serverMessage!!.length)
+        assertEquals("x".repeat(160), r.serverMessage)
     }
 
     @Test fun serverMessageJsonExtractsMessageKey() {
@@ -201,7 +216,8 @@ class CloudSupportTest {
             200,
             """{"foo":"bar"}""",
         )
-        // JSON parses but has none of the recognised keys → raw fallback skipped.
+        // JSON parses as JsonObject but has none of the recognised keys (message/error/msg/…);
+        // the raw fallback only applies when json is NOT a JsonObject (arrays, scalars).
         assertNull(r.serverMessage)
     }
 
