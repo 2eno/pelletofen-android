@@ -59,11 +59,6 @@ class SummaryLoaderTest {
         return stove
     }
 
-    /** Build a non-heating (off) demo stove. */
-    private fun offDemoStove(): DemoStove {
-        return DemoStove(testTime, clockZone, initialWater = 58.0)
-    }
-
     private fun rawJsonFor(stove: DemoStove, offsetMillis: Long = 0): String {
         val raw = stove.read(testTime.plusMillis(offsetMillis))
         return raw.entries.joinToString(",") { "\"${it.key}\":${it.value}" }.let { "{$it}" }
@@ -82,8 +77,6 @@ class SummaryLoaderTest {
             ),
         )
     }
-
-    private val demoStove: DemoStove get() = heatingDemoStove()
 
     private suspend fun populateValid(
         deviceKey: String = "DEV1",
@@ -171,44 +164,51 @@ class SummaryLoaderTest {
         assertEquals("Testofen", result?.name)
         assertEquals(StoveState.HEATING, result?.state)
         assertNotNull(result?.water)
-        assertTrue(result.water!! >= java.math.BigDecimal(58), "water ${result.water}")
-        assertEquals(testTime, result?.updated)
+        val water = result.water
+        assertTrue(water >= java.math.BigDecimal(58) && water <= java.math.BigDecimal(70), "water $water")
+        assertEquals(testTime, result.updated)
     }
 
     // ── 7. demo mode filters non-demo devices ───────────────────────────
 
     @Test fun demoModeFiltersNonDemoDevices() = runBlocking {
-        insertDevice("DEV1", "DemoStove", demo = true)
-        insertDevice("DEV2", "RealStove", demo = false)
+        insertDevice("DEV1", "RealStove", demo = false)
+        insertDevice("DEV2", "DemoStove", demo = true)
+        for (key in listOf("DEV1", "DEV2")) {
+            graph.db.cache().saveRegisterMap(
+                RegisterMapEntity(deviceKey = key, idRegistersMap = "99", json = mapJson, fetchedAt = testTime.toEpochMilli()),
+            )
+            graph.db.cache().saveLastReading(
+                LastReadingEntity(deviceKey = key, rawJson = rawJsonFor(heatingDemoStove()), timestamp = testTime.toEpochMilli()),
+            )
+        }
+        // selection points at the non-demo device, but demo mode hides it -> fallback to the demo device
         graph.settings.update { it.copy(selectedDeviceKey = "DEV1", demoMode = true) }
-
-        // only demo device DEV1 should be visible; but no cache → null
-        val result = graph.summary.load()
-        assertNull(result)
-
-        // add cache for DEV1
-        val demoStove1 = heatingDemoStove()
-        graph.db.cache().saveRegisterMap(
-            RegisterMapEntity(deviceKey = "DEV1", idRegistersMap = "99", json = mapJson, fetchedAt = testTime.toEpochMilli()),
-        )
-        graph.db.cache().saveLastReading(
-            LastReadingEntity(deviceKey = "DEV1", rawJson = rawJsonFor(demoStove1), timestamp = testTime.toEpochMilli()),
-        )
-
-        val result2 = graph.summary.load()
-        assertEquals("DemoStove", result2?.name)
+        assertEquals("DemoStove", graph.summary.load()?.name)
     }
 
-    // ── 8. alarm state ──────────────────────────────────────────────────
+    // ── 8. canToggle and alarm state ────────────────────────────────────
+
+    @Test fun alarmReadingShowsAlarmAndBlocksToggle() = runBlocking {
+        val stove = heatingDemoStove()
+        stove.triggerAlarm(testTime, 1)
+        populateValid(stove = stove)
+        val result = graph.summary.load()
+
+        assertNotNull(result)
+        assertNotNull(result.alarm)
+        assertEquals(StoveState.ALARM, result.state)
+        assertTrue(!result.canToggle)
+    }
 
     @Test fun validDataShowsCanToggleOffWhenHeating() = runBlocking {
         populateValid()
         val result = graph.summary.load()
 
         assertNotNull(result)
-        assertEquals(StoveState.HEATING, result?.state)
+        assertEquals(StoveState.HEATING, result.state)
         // heating stove should be able to turn off
-        assertEquals(true, result?.canToggle)
+        assertTrue(result.canToggle == true)
     }
 
     // ── 9. two devices, selects the right one ───────────────────────────
@@ -236,7 +236,7 @@ class SummaryLoaderTest {
 
         assertNotNull(result)
         // DemoStove sets temp_water_set to 65
-        assertEquals(65, result?.setpoint?.intValueExact())
+        assertEquals(65, result.setpoint?.intValueExact())
     }
 
     companion object {
