@@ -26,6 +26,9 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
 
     /** Replaces the default deviceList answer when set. */
     var deviceListBody: String? = null
+
+    /** Replaces the comma-separated `Items` of a buffer answer (raw JSON), e.g. to inject out-of-range offsets. */
+    var bufferItemsOverride: String? = null
     val buffer = mutableMapOf(33 to 4L, 3 to 62L, 32896 to 65L, 32828 to 1L, 32895 to 3L)
 
     val requests = CopyOnWriteArrayList<RecordedRequest>()
@@ -106,7 +109,7 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
         val waiting = if (id.startsWith("r")) readWaitingPolls else writeWaitingPolls
         if (!stoveResponds || polls <= waiting) return json(200, """{"jobAnswerStatus":"waiting"}""")
         return if (id.startsWith("r")) {
-            val items = buffer.keys.joinToString(",")
+            val items = bufferItemsOverride ?: buffer.keys.joinToString(",")
             val values = buffer.values.joinToString(",")
             json(200, """{"jobAnswerStatus":"completed","jobAnswerData":{"Items":[$items],"Values":[$values]}}""")
         } else if (writeAnswerHasCmd) {

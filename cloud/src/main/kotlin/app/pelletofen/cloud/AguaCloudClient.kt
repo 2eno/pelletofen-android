@@ -174,7 +174,10 @@ class AguaCloudClient(
         val values = data["Values"] as? JsonArray ?: throw StoveException.Protocol("buffer without Values")
         val result = HashMap<Int, Long>(items.size)
         items.forEachIndexed { i, item ->
-            val offset = item.asLong()?.toInt() ?: return@forEachIndexed
+            val rawOffset = item.asLong() ?: return@forEachIndexed
+            // never truncate: a wrong register key is worse than a clean error
+            if (rawOffset !in Int.MIN_VALUE..Int.MAX_VALUE) throw StoveException.Protocol("buffer offset out of range")
+            val offset = rawOffset.toInt()
             val value = values.getOrNull(i)?.asLong() ?: return@forEachIndexed
             result[offset] = value
         }
@@ -282,6 +285,10 @@ class AguaCloudClient(
             throw e
         } catch (e: IOException) {
             logger.log("$name failed: ${e.javaClass.simpleName}: ${e.message}")
+            throw StoveException.Network(e)
+        } catch (e: RuntimeException) {
+            // unexpected runtime errors from the HTTP/serializer layer: clean error, never retried here
+            logger.log("$name failed: ${e.javaClass.simpleName}")
             throw StoveException.Network(e)
         }
         logger.log("$name -> ${response.code} (${nowMillis() - start} ms, ${response.describe()})")
