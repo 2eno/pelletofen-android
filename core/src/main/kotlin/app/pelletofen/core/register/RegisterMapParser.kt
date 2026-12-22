@@ -51,10 +51,15 @@ object RegisterMapParser {
         // A present but unusable number makes the register unusable; never truncate or guess.
         val offset = o["offset"].asDecimal()?.toIntOrNull() ?: return null
         val mask = if (o.has("mask")) o["mask"].asDecimal()?.toLongOrNull() ?: return null else 0xFFFF
-        val setMin = o.optionalDecimal("set_min") ?: return null
-        val setMax = o.optionalDecimal("set_max") ?: return null
-        val step = o.optionalDecimal("step") ?: return null
-        if (step.value != null && step.value.signum() <= 0) return null
+        // Bad write limits only matter for writing: keep the register readable, but mark it read-only
+        // (and drop the limits) so CommandPlanner refuses it.
+        val setMin = o.optionalDecimal("set_min")
+        val setMax = o.optionalDecimal("set_max")
+        val step = o.optionalDecimal("step")
+        val badLimits = setMin == null ||
+            setMax == null ||
+            step == null ||
+            (step.value != null && step.value.signum() <= 0)
         return RegisterDef(
             key = key,
             offset = offset,
@@ -64,9 +69,9 @@ object RegisterMapParser {
             type = o["reg_type"].asText()?.uppercase(),
             name = (o["reg_name_app"].asText() ?: o["reg_name"].asText())?.takeIf { it.isNotBlank() },
             group = o["reg_key_group"].asText(),
-            setMin = setMin.value,
-            setMax = setMax.value,
-            step = step.value,
+            setMin = if (badLimits) null else setMin?.value,
+            setMax = if (badLimits) null else setMax?.value,
+            step = if (badLimits) null else step?.value,
             formatString = o["format_string"].asText(),
             isHex = o["is_hex"].asBool() ?: false,
             encVal = (o["enc_val"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -82,7 +87,7 @@ object RegisterMapParser {
                 }
             },
             eepromFlag = o["eeprom"].asBool(),
-            readonly = o["readonly"].asBool(),
+            readonly = if (badLimits) true else o["readonly"].asBool(),
             isTemperatureFlag = o["is_temperature"].asBool(),
         )
     }

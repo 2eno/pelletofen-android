@@ -80,14 +80,23 @@ class RegisterMapParserTest {
         ).forEach { assertNull(RegisterMapParser.parseRegister(obj(it)), it) }
     }
 
-    @Test fun malformedLimitsMakeRegisterUnusable() {
+    @Test fun malformedLimitsKeepRegisterReadableButNotWritable() {
         listOf(
             """{"reg_key":"x_set","offset":10,"set_min":"abc","set_max":5}""",
             """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":"1e999999999999"}""",
             """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":5,"step":"x"}""",
+            """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":5,"step":""}""",
             """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":5,"step":0}""",
             """{"reg_key":"x_set","offset":10,"set_min":1,"set_max":5,"step":-1}""",
-        ).forEach { assertNull(RegisterMapParser.parseRegister(obj(it)), it) }
+            """{"reg_key":"temp_x","offset":10,"set_min":"-","set_max":5,"step":0}""",
+        ).forEach {
+            val def = assertNotNull(RegisterMapParser.parseRegister(obj(it)), it)
+            assertEquals(10, def.offset, it)
+            assertTrue(def.readonly == true && !def.isWritable, it)
+            assertNull(def.setMin, it)
+            assertNull(def.setMax, it)
+            assertNull(def.step, it)
+        }
     }
 
     @Test fun integralDecimalOffsetAndFractionalLimitsStillParse() {
