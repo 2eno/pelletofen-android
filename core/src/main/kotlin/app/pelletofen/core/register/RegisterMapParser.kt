@@ -48,19 +48,30 @@ object RegisterMapParser {
 
     fun parseRegister(o: JsonObject): RegisterDef? {
         val key = o["reg_key"].asText()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
-        val offset = o["offset"].asDecimal()?.toInt() ?: return null
+        // A present but unusable number makes the register unusable; never truncate or guess.
+        val offset = o["offset"].asDecimal()?.toIntOrNull() ?: return null
+        val mask = if (o.has("mask")) o["mask"].asDecimal()?.toLongOrNull() ?: return null else 0xFFFF
+        // Bad write limits only matter for writing: keep the register readable, but mark it read-only
+        // (and drop the limits) so CommandPlanner refuses it.
+        val setMin = o.optionalDecimal("set_min")
+        val setMax = o.optionalDecimal("set_max")
+        val step = o.optionalDecimal("step")
+        val badLimits = setMin == null ||
+            setMax == null ||
+            step == null ||
+            (step.value != null && step.value.signum() <= 0)
         return RegisterDef(
             key = key,
             offset = offset,
-            mask = o["mask"].asDecimal()?.toLong() ?: 0xFFFF,
+            mask = mask,
             formula = o["formula"].asText()?.takeIf { it.isNotBlank() } ?: "#",
             formulaInverse = o["formula_inverse"].asText()?.takeIf { it.isNotBlank() } ?: "#",
             type = o["reg_type"].asText()?.uppercase(),
             name = (o["reg_name_app"].asText() ?: o["reg_name"].asText())?.takeIf { it.isNotBlank() },
             group = o["reg_key_group"].asText(),
-            setMin = o["set_min"].asDecimal(),
-            setMax = o["set_max"].asDecimal(),
-            step = o["step"].asDecimal()?.takeIf { it.signum() > 0 },
+            setMin = if (badLimits) null else setMin?.value,
+            setMax = if (badLimits) null else setMax?.value,
+            step = if (badLimits) null else step?.value,
             formatString = o["format_string"].asText(),
             isHex = o["is_hex"].asBool() ?: false,
             encVal = (o["enc_val"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -76,7 +87,7 @@ object RegisterMapParser {
                 }
             },
             eepromFlag = o["eeprom"].asBool(),
-            readonly = o["readonly"].asBool(),
+            readonly = if (badLimits) true else o["readonly"].asBool(),
             isTemperatureFlag = o["is_temperature"].asBool(),
         )
     }
@@ -85,6 +96,25 @@ object RegisterMapParser {
         null, JsonNull -> null
         is JsonPrimitive -> contentOrNull
         else -> null
+    }
+
+    private class Optional(val value: BigDecimal?)
+
+    private fun JsonObject.has(key: String): Boolean = this[key].asText() != null
+
+    /** Absent (or null) → Optional(null); present but not a number → null (register unusable). */
+    private fun JsonObject.optionalDecimal(key: String): Optional? = if (has(key)) this[key].asDecimal()?.let(::Optional) else Optional(null)
+
+    private fun BigDecimal.toIntOrNull(): Int? = try {
+        intValueExact()
+    } catch (e: ArithmeticException) {
+        null
+    }
+
+    private fun BigDecimal.toLongOrNull(): Long? = try {
+        longValueExact()
+    } catch (e: ArithmeticException) {
+        null
     }
 
     private fun JsonElement?.asDecimal(): BigDecimal? {
