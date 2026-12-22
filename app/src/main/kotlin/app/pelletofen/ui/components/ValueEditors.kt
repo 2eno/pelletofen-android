@@ -89,7 +89,7 @@ fun NumberEditor(
         Slider(
             value = draft.toFloat(),
             onValueChange = { v ->
-                set((BigDecimal(v.toDouble()) - min).divide(step, 0, RoundingMode.HALF_UP) * step + min)
+                if (v.isFinite()) set((BigDecimal(v.toDouble()) - min).divide(step, 0, RoundingMode.HALF_UP) * step + min)
             },
             enabled = enabled,
             valueRange = min.toFloat()..max.toFloat(),

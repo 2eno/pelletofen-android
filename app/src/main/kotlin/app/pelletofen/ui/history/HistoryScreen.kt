@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import app.pelletofen.core.formula.toPlainNumber
 import app.pelletofen.core.history.Downsample
 import app.pelletofen.core.history.HistoryCsv
 import app.pelletofen.core.history.Measurement
+import app.pelletofen.core.history.finiteOnly
 import app.pelletofen.data.history.HistoryRecorder
 import app.pelletofen.data.repo.StoveRepository
 import app.pelletofen.data.repo.StoveUiState
@@ -153,13 +155,14 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
 }
 
 @Composable
-fun HistoryContent(ui: HistoryUi, table: Boolean, onTable: (Boolean) -> Unit, onRange: (HistoryRange) -> Unit, modifier: Modifier = Modifier) {
+fun HistoryContent(history: HistoryUi, table: Boolean, onTable: (Boolean) -> Unit, onRange: (HistoryRange) -> Unit, modifier: Modifier = Modifier) {
+    val ui = remember(history) { history.copy(rows = history.rows.map { it.finiteOnly() }) }
     val unit = ui.settings.temperatureUnit
     val zone = java.time.ZoneId.systemDefault()
     val maxPoints = 400
     fun series(select: (Measurement) -> Double?, temperature: Boolean): List<Pair<Instant, Double>> =
-        Downsample.buckets(ui.rows.filter { select(it) != null }, maxPoints, select).map {
-            val v = select(it)!!
+        Downsample.buckets(ui.rows.filter { select(it) != null }, maxPoints, select).mapNotNull {
+            val v = select(it) ?: return@mapNotNull null
             it.timestamp to if (temperature) Units.toDisplay(BigDecimal(v), unit).toDouble() else v
         }
     val tUnit = Units.symbol(unit)
