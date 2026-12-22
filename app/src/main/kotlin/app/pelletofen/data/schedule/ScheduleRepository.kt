@@ -105,10 +105,15 @@ class ScheduleRepository @Inject constructor(private val db: AppDatabase) {
 
 fun ProfileEntity.toModel() = Profile(id, name, active)
 
-/** Rows with out-of-range stored values (corrupt) yield null instead of throwing, so one bad row cannot hide all schedules. */
+/** Corrupt entry rows (out-of-range values) yield null instead of throwing, so one bad row cannot hide all schedules. */
 fun ScheduleEntryEntity.toModelOrNull(): ScheduleEntry? = runCatching { toModel() }.getOrNull()
 
+/**
+ * Fail-safe: an unreadable exception must never let the normal schedule fire on a day the user overrode.
+ * If only its details are corrupt, it becomes a skip-all for its date; if even the date is unreadable, it can match no day.
+ */
 fun ScheduleExceptionEntity.toModelOrNull(): DayException? = runCatching { toModel() }.getOrNull()
+    ?: runCatching { DayException(id, LocalDate.ofEpochDay(epochDay), ExceptionKind.SKIP, note = note) }.getOrNull()
 
 fun ScheduleEntryEntity.toModel() = ScheduleEntry(
     id = id,

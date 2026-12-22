@@ -175,4 +175,33 @@ class ScheduleRepositoryTest {
         // A corrupt entry must never fire.
         assertTrue(dueOnMonday().all { it.second.id == good })
     }
+
+    @Test fun corruptReplaceExceptionFailsSafeAndNothingFiresThatDay() = runBlocking<Unit> {
+        val profile = repo.addProfile(key, "P")
+        repo.saveEntry(entry(profile))
+        assertEquals(1, dueOnMonday().size)
+        graph.db.schedules().insertException(
+            ScheduleExceptionEntity(
+                deviceKey = key,
+                epochDay = monday.toEpochDay(),
+                profileId = null,
+                kind = "REPLACE",
+                replaceProfileId = profile,
+                replaceDayOfWeek = 9,
+            ),
+        )
+        val exception = repo.load(key).exceptions.single()
+        assertEquals(ExceptionKind.SKIP, exception.kind)
+        assertEquals(monday, exception.date)
+        assertTrue(dueOnMonday().isEmpty())
+    }
+
+    @Test fun corruptProfileSkipExceptionNeverLetsEntryFire() = runBlocking<Unit> {
+        val profile = repo.addProfile(key, "P")
+        repo.saveEntry(entry(profile))
+        graph.db.schedules().insertException(
+            ScheduleExceptionEntity(deviceKey = key, epochDay = monday.toEpochDay(), profileId = profile, kind = "SKIP", replaceDayOfWeek = 0),
+        )
+        assertTrue(dueOnMonday().isEmpty())
+    }
 }
