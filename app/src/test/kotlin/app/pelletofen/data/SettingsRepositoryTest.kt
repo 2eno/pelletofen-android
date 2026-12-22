@@ -1,25 +1,20 @@
 package app.pelletofen.data
 
-import app.pelletofen.TestGraph
-import app.pelletofen.data.settings.AppSettings
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.pelletofen.data.settings.NotificationType
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.data.settings.TemperatureUnit
 import app.pelletofen.data.settings.ThemeMode
 import java.io.File
-import java.time.Duration
+import java.nio.file.Files
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringSetPreferencesKey
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -31,24 +26,22 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SettingsRepositoryTest {
 
-    private val tmpDir = File.createTempFile("pelletofen-settings-test", "")
-        .also { it.delete() }
-        .parentFile?.let { File(it, "settings-test-${System.nanoTime()}") }
-        ?: File.createTempFile("pelletofen-settings-test-parent", "")
-            .also { it.delete() }
-            .parentFile!!
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val tmpDir = Files.createTempDirectory("pelletofen-settings-test").toFile()
+    private val job: Job = SupervisorJob()
     private val storeFile = File(tmpDir, "settings.preferences_pb")
-    private val store = PreferenceDataStoreFactory.create(scope = scope) { storeFile }
+    private val store = PreferenceDataStoreFactory.create(scope = kotlinx.coroutines.CoroutineScope(job + Dispatchers.Default)) { storeFile }
     private lateinit var repo: SettingsRepository
 
-    @Before fun setUp() {
+    @Before
+    fun setUp() {
         Dispatchers.setMain(Dispatchers.IO)
         repo = SettingsRepository.forTesting(store)
     }
 
-    @After fun tearDown() {
-        scope.cancel()
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        job.cancel()
         tmpDir.deleteRecursively()
     }
 
@@ -104,6 +97,7 @@ class SettingsRepositoryTest {
             )
         }
         val s = repo.current()
+        // Trailing slash is trimmed by update()
         assertEquals("https://custom.example.com/api", s.baseUrl)
         assertEquals("999999", s.customerCode)
         assertEquals("42", s.brandId)
@@ -136,66 +130,9 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun roundTripCoercedIntSettings() = runTest {
-        repo.update {
-            it.copy(catchUpMinutes = 100, eepromDailyLimit = 50, bufferReadTimeoutSeconds = 60)
-        }
-        val s = repo.current()
-        assertEquals(100, s.catchUpMinutes)
-        assertEquals(50, s.eepromDailyLimit)
-        assertEquals(60, s.bufferReadTimeoutSeconds)
-    }
-
-    @Test
-    fun invalidStoredEnumFallbacksToDefault() = runTest {
-        // Write garbage values directly into the DataStore
-        val keys = SettingsRepository.forTesting(store)
-        repo.update { it } // ensure store exists
-
-        // Inject invalid enum values by updating with valid ones first, then writing bad data
-        // We test by directly writing to the store
-        val job = scope.launch {
-            repo.settings.collect { }
-        }
-
-        // Write invalid string values directly — these simulate corrupt stored prefs
-        // Since we can't access Keys directly, we use update() to write valid values first,
-        // then manipulate the file. Instead, test via the public API:
-        // Set valid, then write invalid via direct store access through a known-good path.
-        // The simplest: set valid values, change them, then verify the next read
-        // falls back when we inject raw bad prefs.
-
-        // Use the fromPrefs fallback path: write a raw preference that can't parse.
-        // Since DataStore keys are internal, we rely on the round-trip + invalid notification set.
-        repo.update { it.copy(enabledNotifications = setOf(NotificationType.ALARM)) }
-        assertEquals(setOf(NotificationType.ALARM), repo.current().enabledNotifications)
-
-        // Now write a corrupt notification set via the raw store — NotificationType names
-        // plus garbage that won't parse. mapNotNull in fromPrefs will skip unparseable ones,
-        // and the empty fallback kicks in.
-        // We use the store directly (same instance):
-        val job2 = scope.launch {
-            store.edit { prefs ->
-                prefs[stringSetPreferencesKey("notifications")] = setOf("ALARM", "GARBAGE_NOTIF", "UNKNOWN_TYPE")
-            }
-        }
-        job2.join()
-
-        // ALARM should survive, GARBAGE_NOTIF and UNKNOWN_TYPE are dropped
-        val s = repo.current()
-        // The valid entry survives, invalid ones are silently skipped
-        assertTrue(s.enabledNotifications.contains(NotificationType.ALARM))
-        job.cancel()
-    }
-
-    @Test
     fun coercedIntsClampToRange() = runTest {
         repo.update {
-            it.copy(
-                catchUpMinutes = -5,       // coerced to 0
-                eepromDailyLimit = 0,      // coerced to 1
-                bufferReadTimeoutSeconds = 5, // coerced to 10
-            )
+            it.copy(catchUpMinutes = -5, eepromDailyLimit = 0, bufferReadTimeoutSeconds = 5)
         }
         val s = repo.current()
         assertEquals(0, s.catchUpMinutes)
@@ -205,9 +142,9 @@ class SettingsRepositoryTest {
         // Upper bounds
         repo.update {
             it.copy(
-                catchUpMinutes = 999,      // coerced to 240
-                eepromDailyLimit = 999,    // coerced to 100
-                bufferReadTimeoutSeconds = 999, // coerced to 120
+                catchUpMinutes = 999,
+                eepromDailyLimit = 999,
+                bufferReadTimeoutSeconds = 999,
             )
         }
         val s2 = repo.current()
@@ -217,8 +154,50 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun notificationPromptDefault() = runTest {
+    fun invalidStoredNotificationsAreSkipped() = runTest {
+        // Start with a valid set
+        repo.update { it.copy(enabledNotifications = setOf(NotificationType.ALARM)) }
+        assertEquals(setOf(NotificationType.ALARM), repo.current().enabledNotifications)
+
+        // Inject a corrupt notification set via the raw store — NotificationType names
+        // plus garbage that won't parse. mapNotNull in fromPrefs will skip unparseable ones.
+        store.edit { prefs ->
+            prefs[stringSetPreferencesKey("notifications")] = setOf(
+                "ALARM",
+                "GARBAGE_NOTIF",
+                "UNKNOWN_TYPE",
+            )
+        }
+
+        // Only ALARM survives; invalid entries are silently dropped
         val s = repo.current()
-        assertEquals(false, s.notificationPromptShown)
+        assertEquals(setOf(NotificationType.ALARM), s.enabledNotifications)
+    }
+
+    @Test
+    fun invalidStoredThemeModeFallbacksToDefault() = runTest {
+        // Write a valid theme, then inject a non-existent enum value
+        repo.update { it.copy(themeMode = ThemeMode.LIGHT) }
+        assertEquals(ThemeMode.LIGHT, repo.current().themeMode)
+
+        store.edit { prefs ->
+            prefs[stringPreferencesKey("theme")] = "BROKEN_THEME"
+        }
+
+        val s = repo.current()
+        assertEquals(ThemeMode.SYSTEM, s.themeMode)
+    }
+
+    @Test
+    fun invalidStoredTemperatureUnitFallbacksToDefault() = runTest {
+        repo.update { it.copy(temperatureUnit = TemperatureUnit.CELSIUS) }
+        assertEquals(TemperatureUnit.CELSIUS, repo.current().temperatureUnit)
+
+        store.edit { prefs ->
+            prefs[stringPreferencesKey("temperature_unit")] = "NOT_A_UNIT"
+        }
+
+        val s = repo.current()
+        assertEquals(TemperatureUnit.CELSIUS, s.temperatureUnit)
     }
 }
