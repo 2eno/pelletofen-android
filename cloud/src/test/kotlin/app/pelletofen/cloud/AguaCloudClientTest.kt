@@ -168,6 +168,35 @@ class AguaCloudClientTest {
         assertEquals("1", cloud.lastBody("/deviceGetBufferReading")["BufferId"]!!.jsonPrimitive.content)
     }
 
+    @Test fun outOfRangeBufferOffsetIsRejectedNotTruncated() = runBlocking<Unit> {
+        login()
+        // 4294967329 = 2^32 + 33 would truncate to register 33
+        cloud.bufferItemsOverride = "4294967329,3,32896,32828,32895"
+        assertFailsWith<StoveException.Protocol> { client.readBuffer(device()) }
+    }
+
+    @Test fun runtimeExceptionFromHttpLayerIsMapped() = runBlocking<Unit> {
+        login()
+        val failing = CloudHttp.client(
+            { config },
+            okhttp3.OkHttpClient.Builder().addInterceptor { throw IllegalStateException("boom") },
+        )
+        val broken = AguaCloudClient(
+            api = AguaCloudClient.api(server.url("/").toString(), failing),
+            config = { config },
+            sessions = store,
+            credentials = object : CredentialsSource {
+                override suspend fun credentials() = creds
+            },
+            nowMillis = { now },
+            sleep = { },
+        )
+        val before = server.requestCount
+        val e = runCatching { broken.devices() }.exceptionOrNull()
+        assertTrue(e is StoveException.Network, "got $e")
+        assertEquals(before, server.requestCount)
+    }
+
     @Test fun stoveNotResponding() = runBlocking<Unit> {
         login()
         cloud.stoveResponds = false
