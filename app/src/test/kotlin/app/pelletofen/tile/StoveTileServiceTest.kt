@@ -6,6 +6,7 @@ import app.pelletofen.MainActivity
 import app.pelletofen.widget.AppDbSeeder
 import dagger.hilt.android.EntryPointAccessors
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -62,8 +63,13 @@ class StoveTileServiceTest {
         listen()
         assertEquals("Alarmofen", tile.label)
         assertEquals(Tile.STATE_INACTIVE, tile.state)
-        val repo = EntryPointAccessors.fromApplication(service, app.pelletofen.widget.WidgetEntryPoint::class.java).repository()
-        assertNull(repo.state.command)
+        val entry = EntryPointAccessors.fromApplication(service, app.pelletofen.widget.WidgetEntryPoint::class.java)
+        val summary = assertNotNull(kotlinx.coroutines.runBlocking { entry.summaryLoader().load() })
+        val alarm = assertNotNull(summary.alarm)
+        // Must differ from the status text, otherwise the subtitle fallback would satisfy the check.
+        assertNotEquals(summary.statusText, alarm)
+        assertEquals(alarm, tile.subtitle.toString())
+        assertNull(entry.repository().state.command)
         assertNull(shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity)
     }
 
