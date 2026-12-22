@@ -78,6 +78,9 @@ sealed interface ScheduleIssue {
 
     data class OutOfRange(val type: ActionType, val value: BigDecimal, val min: BigDecimal, val max: BigDecimal) : ScheduleIssue
 
+    /** The stored number text of an action is not a number. */
+    data class InvalidValue(val type: ActionType) : ScheduleIssue
+
     data class InvalidStep(val type: ActionType, val value: BigDecimal, val step: BigDecimal) : ScheduleIssue
 }
 
@@ -88,7 +91,7 @@ object ScheduleValidator {
         if (entry.days.isEmpty()) issues += ScheduleIssue.NoDays
         if (entry.actions.isEmpty()) issues += ScheduleIssue.NoActions
         entry.actions.forEach { action ->
-            val value = when (action) {
+            val parsed = when (action) {
                 is ScheduleAction.Power -> {
                     if (!targets.onOff) issues += ScheduleIssue.NotSupported(action.type)
                     return@forEach
@@ -98,6 +101,11 @@ object ScheduleValidator {
                 is ScheduleAction.PowerLevel -> action.decimal
                 is ScheduleAction.SetMode -> action.decimal
             }
+            if (parsed == null) {
+                issues += ScheduleIssue.InvalidValue(action.type)
+                return@forEach
+            }
+            val value: BigDecimal = parsed
             val def = targets.target(action)
             if (action is ScheduleAction.SetMode && def != null && def.options("ENG").keys.none { it.compareTo(value) == 0 }) {
                 issues += ScheduleIssue.NotSupported(action.type)

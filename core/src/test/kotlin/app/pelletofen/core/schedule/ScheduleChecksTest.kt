@@ -85,6 +85,19 @@ class ScheduleChecksTest {
         assertEquals(listOf(ScheduleIssue.NotSupported(ActionType.POWER)), validate(ScheduleAction.Power(false), t = targets.copy(onOff = false)))
     }
 
+    @Test fun nonNumericStoredValueIsReportedNotThrown() {
+        assertEquals(
+            listOf(
+                ScheduleIssue.InvalidValue(ActionType.WATER_SETPOINT),
+                ScheduleIssue.InvalidValue(ActionType.POWER_LEVEL),
+                ScheduleIssue.InvalidValue(ActionType.MODE),
+            ),
+            validate(ScheduleAction.WaterSetpoint("abc"), ScheduleAction.PowerLevel(""), ScheduleAction.SetMode("eco_stop_set", "1,5x", false)),
+        )
+        assertEquals(null, ScheduleAction.RoomSetpoint("NaN").decimal)
+        assertEquals(false, ScheduleAction.RoomSetpoint("1e").isValid)
+    }
+
     @Test fun everyInvalidActionIsReported() {
         val issues = validate(ScheduleAction.WaterSetpoint("90"), ScheduleAction.RoomSetpoint("20.2"), ScheduleAction.PowerLevel("9"))
         assertEquals(3, issues.size)

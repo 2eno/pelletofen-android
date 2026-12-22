@@ -24,6 +24,7 @@ import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.notify.Notifier
 import app.pelletofen.util.DebugLog
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -183,6 +184,9 @@ class ScheduleRunner @Inject constructor(
             return final
         }
 
+        // a corrupt stored number: write nothing for this entry, not even its other actions
+        if (actions.any { !it.isValid }) return finish(ExecResult.SKIPPED, "invalid stored value, entry skipped")
+
         val view = try {
             stoves.refresh(deviceKey)
         } catch (e: CancellationException) {
@@ -236,13 +240,19 @@ class ScheduleRunner @Inject constructor(
     ): List<StoveCommand.SetValue> {
         val expertMode = settings.current().expertMode
         return actions.mapNotNull { a ->
-            val value = when (a) {
+            val parsed = when (a) {
                 is ScheduleAction.WaterSetpoint -> a.decimal
                 is ScheduleAction.RoomSetpoint -> a.decimal
                 is ScheduleAction.PowerLevel -> a.decimal
                 is ScheduleAction.SetMode -> a.decimal
                 is ScheduleAction.Power -> return@mapNotNull null
             }
+            if (parsed == null) {
+                outcomes += ExecResult.SKIPPED
+                messages += "${a.groupKey}: invalid value"
+                return@mapNotNull null
+            }
+            val value: BigDecimal = parsed
             val def = targets.target(a)
             if (def == null) {
                 outcomes += ExecResult.SKIPPED

@@ -53,18 +53,20 @@ fun daysLabel(days: Set<DayOfWeek>): String {
 }
 
 @Composable
+private fun invalidActionLabel(): String = stringResource(R.string.action_invalid_short)
+
+@Composable
 fun actionLabel(action: ScheduleAction, unit: TemperatureUnit, targets: ScheduleTargets?, language: String): String = when (action) {
     is ScheduleAction.Power -> stringResource(if (action.on) R.string.action_on_short else R.string.action_off_short)
-    is ScheduleAction.WaterSetpoint -> stringResource(R.string.action_water_short, Units.temperature(action.decimal, unit))
-    is ScheduleAction.RoomSetpoint -> stringResource(R.string.action_room_short, Units.roomSetpoint(action.decimal, unit))
-    is ScheduleAction.PowerLevel -> stringResource(
-        R.string.action_level_short,
-        targets?.power?.describe(action.decimal, language) ?: action.decimal.stripTrailingZeros().toPlainString(),
-    )
-    is ScheduleAction.SetMode -> {
-        val def = targets?.modes?.firstOrNull { it.key == action.key }
-        "${def?.name ?: action.key}: ${def?.describe(action.decimal, language) ?: action.value}"
-    }
+    is ScheduleAction.WaterSetpoint -> action.decimal?.let { stringResource(R.string.action_water_short, Units.temperature(it, unit)) } ?: invalidActionLabel()
+    is ScheduleAction.RoomSetpoint -> action.decimal?.let { stringResource(R.string.action_room_short, Units.roomSetpoint(it, unit)) } ?: invalidActionLabel()
+    is ScheduleAction.PowerLevel -> action.decimal?.let {
+        stringResource(R.string.action_level_short, targets?.power?.describe(it, language) ?: it.stripTrailingZeros().toPlainString())
+    } ?: invalidActionLabel()
+    is ScheduleAction.SetMode -> action.decimal?.let {
+        val def = targets?.modes?.firstOrNull { m -> m.key == action.key }
+        "${def?.name ?: action.key}: ${def?.describe(it, language) ?: action.value}"
+    } ?: invalidActionLabel()
 }
 
 @Composable
