@@ -87,6 +87,8 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
   Aktionen gleicher Art wird nur die letzte ausgeführt.
   Auch ein Wiederholversuch lässt jede Aktion weg, für die inzwischen ein späterer Termin dran war
   (Protokoll: „ersetzt durch spätere Aktion“).
+  Wird ein Lauf unterbrochen, holt der nächste die noch nicht begonnenen Aktionen nach oder
+  protokolliert sie als „verpasst“.
 - Nach jeder Ausführung wird der Wert zurückgelesen. Bei Fehlschlag kommt eine Benachrichtigung.
   Das Protokoll zeigt, wann, was und mit welchem Ergebnis ausgeführt wurde.
 - Export als Home-Assistant-Automationen oder als Text (z. B. für Hubitat Rule Machine mit den
@@ -181,7 +183,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 241 Tests im Kern,
-47 Cloud-Tests (MockWebServer), 192 App-Tests.
+47 Cloud-Tests (MockWebServer), 195 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|

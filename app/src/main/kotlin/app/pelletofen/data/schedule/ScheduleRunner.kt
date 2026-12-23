@@ -95,7 +95,10 @@ class ScheduleRunner @Inject constructor(
         val now = clock.instant()
         val window = Duration.ofMinutes(s.catchUpMinutes.coerceAtLeast(MIN_WINDOW_MINUTES).toLong())
         val set = schedules.load(deviceKey)
-        val checkpoint = db.log().checkpoint(deviceKey)?.let(Instant::ofEpochMilli) ?: now.minus(window)
+        val stored = db.log().checkpoint(deviceKey)?.let(Instant::ofEpochMilli)
+        val checkpoint = stored ?: now.minus(window)
+        // first run: keep the start of its window, so an interrupted run does not move it
+        if (stored == null) saveCheckpoint(deviceKey, checkpoint)
         val from = maxOf(checkpoint, now.minus(MAX_LOOKBACK))
         val due = ScheduleCalculator.occurrences(set, from, now, clock.zone)
             .filter { db.log().byKey(it.key) == null }
@@ -105,12 +108,17 @@ class ScheduleRunner @Inject constructor(
         }
         val retries = (db.log().withResult(deviceKey, ExecResult.RETRY.name) + stale)
             .sortedWith(compareBy({ it.scheduledAt }, { it.entryId }))
-        db.log().saveCheckpoint(ScheduleStateEntity(deviceKey, now.toEpochMilli()))
-        if (due.isEmpty() && retries.isEmpty()) return RunReport(0, false)
+        // The checkpoint only advances once every due occurrence has a log row. An interrupted run
+        // (cancelled worker, process death) finds the others again; byKey skips the logged ones.
+        if (due.isEmpty() && retries.isEmpty()) {
+            saveCheckpoint(deviceKey, now)
+            return RunReport(0, false)
+        }
 
         if (s.schedulesPaused) {
             due.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.PAUSED_USER, null) }
             retries.forEach { db.log().update(it.copy(result = ExecResult.PAUSED_USER.name, executedAt = now.toEpochMilli())) }
+            saveCheckpoint(deviceKey, now)
             return RunReport(0, false)
         }
 
@@ -143,6 +151,7 @@ class ScheduleRunner @Inject constructor(
             executed++
             retryPending = retryPending || r == ExecResult.RETRY
         }
+        saveCheckpoint(deviceKey, now)
         return RunReport(executed, retryPending)
     }
 
@@ -157,6 +166,8 @@ class ScheduleRunner @Inject constructor(
         val later = (logged + planned.flatMap { it.actions }).map { it.groupKey }.toSet()
         return actions.filter { it.groupKey !in later }
     }
+
+    private suspend fun saveCheckpoint(deviceKey: String, at: Instant) = db.log().saveCheckpoint(ScheduleStateEntity(deviceKey, at.toEpochMilli()))
 
     private suspend fun startRow(deviceKey: String, run: PlannedRun): ExecutionLogEntity? {
         val o = run.occurrence
