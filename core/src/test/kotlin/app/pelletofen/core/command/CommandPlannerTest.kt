@@ -1,6 +1,7 @@
 package app.pelletofen.core.command
 
 import app.pelletofen.core.TestMaps
+import app.pelletofen.core.register.RegisterMap
 import app.pelletofen.core.register.StoveReading
 import app.pelletofen.core.safety.Protection
 import app.pelletofen.core.safety.RegisterProtection
@@ -69,6 +70,13 @@ class CommandPlannerTest {
         assertEquals(listOf(0x23L), writes.map { it.raw })
         // set_min of clock_hour_set is 1 in this map → hour 0 is refused
         assertEquals(CommandRejected.Reason.OUT_OF_RANGE, rejected(view(), StoveCommand.SetClock(LocalDateTime.of(2026, 12, 1, 0, 5))))
+    }
+
+    @Test fun clockSyncRefusedWhenAClockRegisterIsNotWritable() {
+        val readOnlyHour = RegisterMap((map.registers + ("clock_hour_set" to map["clock_hour_set"]!!.copy(readonly = true))).values)
+        val view = StoveView(StoveReading(readOnlyHour, emptyMap(), Instant.EPOCH))
+        val command = StoveCommand.SetClock(LocalDateTime.of(2026, 12, 1, 23, 5))
+        assertEquals(CommandRejected.Reason.NOT_WRITABLE, rejected(view, command))
     }
 
     @Test fun confirmation() {

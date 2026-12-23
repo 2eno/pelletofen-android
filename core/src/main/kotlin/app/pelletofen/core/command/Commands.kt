@@ -102,9 +102,12 @@ object CommandPlanner {
                 "calendar_year_set" to dt.year,
                 StoveKeys.CLOCK_WEEKDAY to dt.dayOfWeek.value,
             )
-            val writes = values.mapNotNull { (key, v) ->
-                view.reading.map[key]?.let { def -> write(def, BigDecimal(v), limitRaw = key != StoveKeys.CLOCK_WEEKDAY) }
+            val present = values.mapNotNull { (key, v) -> view.reading.map[key]?.let { def -> def to v } }
+            // Checked before encoding so that the clock is never half-set.
+            present.firstOrNull { (def, _) -> !def.isWritable }?.let { (def, _) ->
+                throw CommandRejected(CommandRejected.Reason.NOT_WRITABLE, "${def.key} is read-only")
             }
+            val writes = present.map { (def, v) -> write(def, BigDecimal(v), limitRaw = def.key != StoveKeys.CLOCK_WEEKDAY) }
             if (writes.isEmpty()) throw CommandRejected(CommandRejected.Reason.NOT_SUPPORTED, "stove has no clock registers")
             writes
         }
