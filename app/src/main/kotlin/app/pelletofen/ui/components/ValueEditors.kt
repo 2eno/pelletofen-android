@@ -60,6 +60,8 @@ fun NumberEditor(
     var draftText by rememberSaveable(def.key, current.toPlainString()) { mutableStateOf(current.toPlainString()) }
     val draft = BigDecimal(draftText)
     val changed = draft.compareTo(current) != 0
+    val decreaseLabel = stringResource(R.string.dash_decrease)
+    val increaseLabel = stringResource(R.string.dash_increase)
     fun set(v: BigDecimal) {
         draftText = v.coerceIn(min, max).toPlainString()
     }
@@ -68,7 +70,7 @@ fun NumberEditor(
             Text(
                 "−",
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = "minus" },
+                modifier = Modifier.clearAndSetSemantics { contentDescription = decreaseLabel },
             )
         }
         Text(
@@ -81,7 +83,7 @@ fun NumberEditor(
             Text(
                 "+",
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = "plus" },
+                modifier = Modifier.clearAndSetSemantics { contentDescription = increaseLabel },
             )
         }
     }
