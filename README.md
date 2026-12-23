@@ -62,7 +62,8 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
   Warnungen (Alarm, exakte Alarme, Konflikte, EEPROM) auf allen Tabs.
 - Profile (z. B. Werktag, Wochenende, Urlaub) mit Aktivieren/Deaktivieren, Umbenennen, Kopieren.
 - Nach dem Abmelden laufen keine Zeitpläne. Profile bleiben gespeichert und gelten nach der nächsten
-  Anmeldung wieder.
+  Anmeldung wieder. Was während der Abmeldung fällig war oder noch auf einen neuen Versuch wartete,
+  wird nicht nachgeholt.
 - Preset „Effizient“ (aus dem Verlauf eines Wasserofens ohne Pufferspeicher abgeleitet): 5:30 Ein mit
   Leistungsstufe 3, 9:00 Stufe 2, 22:30 Aus. Ziel: weniger Neuzündungen nach Stand-by in der Nacht und
   kein stundenlanges Schwachbrennen bei kaltem Haus. Wird inaktiv angelegt, Stufen bleiben in
@@ -192,7 +193,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 250 Tests im Kern,
-76 Cloud-Tests (MockWebServer), 236 App-Tests.
+76 Cloud-Tests (MockWebServer), 239 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|

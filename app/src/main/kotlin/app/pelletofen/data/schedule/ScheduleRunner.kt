@@ -92,6 +92,18 @@ class ScheduleRunner @Inject constructor(
         RunReport(executed, retry)
     }
 
+    /**
+     * Drops everything that is due or waiting for another attempt, without executing or notifying.
+     * Called at login: what fell due while logged out must not switch a stove on afterwards.
+     */
+    suspend fun skipUntilNow() = mutex.withLock {
+        val now = clock.millis()
+        schedules.deviceKeys().forEach { db.log().saveCheckpoint(ScheduleStateEntity(it, now)) }
+        (db.log().withResult(ExecResult.RETRY.name) + db.log().withResult(ExecResult.RUNNING.name)).forEach {
+            db.log().update(it.copy(result = ExecResult.SKIPPED.name, executedAt = now, message = "not run: logged out"))
+        }
+    }
+
     private suspend fun runDevice(deviceKey: String, deviceName: String): RunReport {
         val s = settings.current()
         val now = clock.instant()
