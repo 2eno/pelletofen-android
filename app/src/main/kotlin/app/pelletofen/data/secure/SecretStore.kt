@@ -98,30 +98,29 @@ abstract class JsonSecretStore : SecretStore {
  * the no-backup directory.
  */
 @Singleton
-class TinkSecretStore @Inject constructor(@ApplicationContext private val context: Context) : JsonSecretStore() {
+class TinkSecretStore internal constructor(
+    private val context: Context,
+    /** Seam for tests: Robolectric has no Android Keystore. */
+    private val createAead: (Context) -> Aead,
+) : JsonSecretStore() {
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(context, ::keystoreAead)
+
     private val file: File get() = File(context.noBackupFilesDir, "secrets.bin")
 
     private val aead: Aead by lazy {
         AeadConfig.register()
         try {
-            createAead()
+            createAead(context)
         } catch (e: Exception) {
             // Keystore key lost or keyset damaged (happens on some devices): start over with a new
             // key. The stored credentials cannot be decrypted anymore and must be entered again.
             android.util.Log.w("Pelletofen", "secret store reset: ${e.javaClass.simpleName}")
             context.getSharedPreferences(KEYSET_PREFS, Context.MODE_PRIVATE).edit(commit = true) { clear() }
             file.delete()
-            createAead()
+            createAead(context)
         }
     }
-
-    private fun createAead(): Aead = AndroidKeysetManager.Builder()
-        .withSharedPref(context, KEYSET_NAME, KEYSET_PREFS)
-        .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-        .withMasterKeyUri(MASTER_KEY_URI)
-        .build()
-        .keysetHandle
-        .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
 
     override suspend fun readBytes(): ByteArray? = withContext(Dispatchers.IO) {
         if (!file.exists()) return@withContext null
@@ -146,6 +145,14 @@ class TinkSecretStore @Inject constructor(@ApplicationContext private val contex
         private const val KEYSET_PREFS = "pelletofen_keyset_prefs"
         private const val MASTER_KEY_URI = "android-keystore://pelletofen_master_key"
         private val ASSOCIATED_DATA = "pelletofen-secrets-v1".encodeToByteArray()
+
+        private fun keystoreAead(context: Context): Aead = AndroidKeysetManager.Builder()
+            .withSharedPref(context, KEYSET_NAME, KEYSET_PREFS)
+            .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+            .withMasterKeyUri(MASTER_KEY_URI)
+            .build()
+            .keysetHandle
+            .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
     }
 }
 
