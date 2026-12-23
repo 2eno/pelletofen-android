@@ -1,7 +1,9 @@
 package app.pelletofen.cloud
 
+import app.pelletofen.core.backend.StoveDevice
 import app.pelletofen.core.backend.StoveException
 import app.pelletofen.core.command.CommandPlanner
+import app.pelletofen.core.command.RegisterWrite
 import app.pelletofen.core.command.StoveCommand
 import app.pelletofen.core.register.StoveReading
 import app.pelletofen.core.stove.StoveState
@@ -289,6 +291,44 @@ class AguaCloudClientTest {
         assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
         assertEquals(10, sleeps.size)
         assertTrue(sleeps.all { it == 1000L })
+    }
+
+    @Test fun lostConnectionWhilePollingAWriteIsNotConfirmed() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val writes = powerWrite(d)
+        cloud.droppedStatusPolls = Int.MAX_VALUE
+        sleeps.clear()
+        assertFailsWith<StoveException.WriteNotConfirmed> { client.write(d, writes) }
+        assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
+        assertEquals(10, sleeps.size)
+    }
+
+    @Test fun writeSucceedsWhenPollingRecoversAfterALostConnection() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val writes = powerWrite(d)
+        cloud.writeWaitingPolls = 0
+        cloud.droppedStatusPolls = 1
+        client.write(d, writes)
+        assertEquals(1, cloud.count("/deviceRequestWriting"))
+        assertEquals(2, cloud.count("/deviceJobStatus/w"))
+    }
+
+    @Test fun lostConnectionOnTheWriteRequestStaysANetworkError() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val writes = powerWrite(d)
+        cloud.dropWriteRequest = true
+        assertFailsWith<StoveException.Network> { client.write(d, writes) }
+        assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
+        assertEquals(0, cloud.count("/deviceJobStatus/w"))
+    }
+
+    private suspend fun powerWrite(d: StoveDevice): List<RegisterWrite> {
+        val map = client.registerMap(d).map
+        val view = StoveView(StoveReading(map, client.readBuffer(d), Instant.EPOCH))
+        return CommandPlanner.plan(view, StoveCommand.SetValue("power_set", BigDecimal(2)))
     }
 
     @Test fun networkErrorIsMapped() = runBlocking<Unit> {
