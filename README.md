@@ -30,6 +30,7 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 - Ein/Aus mit Bestätigungsdialog und Fortschritt „Befehl wird gesendet … bestätigt“. Die Schaltfläche
   erscheint nur, wenn die Registerkarte Ein bzw. Aus im aktuellen Zustand erlaubt
   (`status_managed_on_enable` / `status_managed_off_enable`). Bei Alarm ist Einschalten gesperrt.
+  Vor jedem manuellen Ein/Aus liest die App den Ofen neu; schlägt das Lesen fehl, wird nichts gesendet.
 - Raum-Soll von 40,5 °C wird wie am Ofendisplay als „H2O“ angezeigt (Dashboard, Zeitplan, Verlauf),
   mit Hinweis in der Raum-Karte. Setzen lässt sich H2O nur am Ofen: Die Registerkarte erlaubt
   höchstens `set_max` (beim NEW YORK 40 °C), und die App schreibt nie außerhalb der Grenzen.
@@ -178,7 +179,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 241 Tests im Kern,
-47 Cloud-Tests (MockWebServer), 184 App-Tests.
+47 Cloud-Tests (MockWebServer), 187 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|

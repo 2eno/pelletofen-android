@@ -126,6 +126,41 @@ class CloudIntegrationTest {
         assertTrue(graph.repository.state.command!!.isFinished)
     }
 
+    @Test fun manualTurnOnSeesAnAlarmRaisedAfterTheLastRead() = runBlocking<Unit> {
+        loggedIn()
+        cloud.buffer[33] = 0 // status_get OFF
+        assertTrue(graph.repository.refresh().canTurnOn)
+        cloud.buffer[33] = 8 // status_get ALARM, the app has not read it yet
+        val result = graph.repository.execute(StoveCommand.TurnOn)
+        assertIs<CommandResult.Rejected>(result)
+        assertEquals(CommandRejected.Reason.ALARM_ACTIVE, result.reason.reason)
+        assertEquals(0, cloud.count("/deviceRequestWriting"))
+    }
+
+    @Test fun manualTurnOffSendsNothingIfTheReadFails() = runBlocking<Unit> {
+        loggedIn()
+        graph.repository.refresh() // the cached state would allow switching off
+        cloud.droppedStatusPolls = Int.MAX_VALUE
+        val result = graph.repository.execute(StoveCommand.TurnOff)
+        assertIs<CommandResult.Failed>(result)
+        assertEquals(0, cloud.count("/deviceRequestWriting"))
+    }
+
+    @Test fun manualTurnOffDoesNotReuseAReadAlreadyInFlight() = runBlocking<Unit> {
+        loggedIn()
+        graph.repository.refresh()
+        val before = cloud.count("/deviceGetBufferReading")
+        cloud.readWaitingPolls = 20
+        val earlier = async { graph.repository.refresh() }
+        withTimeout(5_000) { while (cloud.count("/deviceGetBufferReading") == before) delay(5) }
+        graph.repository.execute(StoveCommand.TurnOff, awaitConfirmation = false)
+        earlier.await()
+        // the earlier read plus one that started after the command (confirmation reads may follow)
+        val reads = cloud.requests.map { it.path.orEmpty() }
+        val beforeWrite = reads.take(reads.indexOf("/deviceRequestWriting")).count { it == "/deviceGetBufferReading" }
+        assertEquals(before + 2, beforeWrite)
+    }
+
     @Test fun stoveNotRespondingIsReported() = runBlocking<Unit> {
         loggedIn()
         graph.repository.refresh()
