@@ -214,15 +214,15 @@ class ScheduleRunnerTest {
         assertEquals(1, notifications().count { it.extras.getString("android.title") == "Ofen offline: Demo-Ofen" })
     }
 
-    private suspend fun insertRow(result: ExecResult, vararg actions: ScheduleAction, attempts: Int = 0) {
+    private suspend fun insertRow(result: ExecResult, vararg actions: ScheduleAction, attempts: Int = 0, time: String = "05:50", entryId: Long = 99) {
         graph.settings.update { it.copy(catchUpMinutes = 60) }
         graph.db.log().insert(
             ExecutionLogEntity(
                 deviceKey = deviceKey,
-                occurrenceKey = "99@2026-11-30T05:50",
-                entryId = 99,
+                occurrenceKey = "$entryId@2026-11-30T$time",
+                entryId = entryId,
                 profileName = "Werktag",
-                scheduledAt = clock.now.toEpochMilli(),
+                scheduledAt = LocalDateTime.parse("2026-11-30T$time").atZone(zone).toInstant().toEpochMilli(),
                 executedAt = null,
                 actions = ScheduleAction.encode(actions.toList()),
                 result = result.name,
@@ -291,6 +291,77 @@ class ScheduleRunnerTest {
         graph.runner.run()
         assertEquals(ExecResult.SUCCESS.name, log().single().result)
         assertEquals(1, eepromWrites())
+    }
+
+    private suspend fun rowOf(entryId: Long) = log().single { it.entryId == entryId }
+
+    /** Records the order in which log rows are updated (all rows share the same test clock time). */
+    private fun recordUpdateOrder(): () -> List<Long> {
+        val sql = graph.db.openHelper.writableDatabase
+        sql.execSQL("CREATE TABLE update_order (seq INTEGER PRIMARY KEY AUTOINCREMENT, entryId INTEGER)")
+        sql.execSQL(
+            "CREATE TRIGGER record_update AFTER UPDATE ON execution_log " +
+                "BEGIN INSERT INTO update_order (entryId) VALUES (NEW.entryId); END",
+        )
+        return {
+            sql.query("SELECT entryId FROM update_order ORDER BY seq").use { c ->
+                buildList { while (c.moveToNext()) add(c.getLong(0)) }
+            }
+        }
+    }
+
+    @Test fun staleOnIsNotReplayedAfterALaterOffHasRun() = runBlocking<Unit> {
+        insertRow(ExecResult.RUNNING, ScheduleAction.Power(true))
+        val off = addEntry("05:55", ScheduleAction.Power(false))
+        at("05:55")
+        graph.runner.run()
+        assertEquals(ExecResult.ALREADY_SET.name, rowOf(off).result)
+        at("06:05")
+        assertEquals(0, graph.runner.run().executed)
+        assertEquals(ExecResult.SUPERSEDED.name, rowOf(99).result)
+        assertEquals(StoveState.OFF, view().state)
+    }
+
+    @Test fun staleOnIsNotSentBeforeALaterOffThatIsDueInTheSameRun() = runBlocking<Unit> {
+        insertRow(ExecResult.RUNNING, ScheduleAction.Power(true))
+        val off = addEntry("06:05", ScheduleAction.Power(false))
+        at("06:05")
+        graph.runner.run()
+        assertEquals(ExecResult.SUPERSEDED.name, rowOf(99).result)
+        assertEquals(ExecResult.ALREADY_SET.name, rowOf(off).result)
+        assertEquals(StoveState.OFF, view().state)
+    }
+
+    @Test fun retryKeepsOnlyActionsThatNoLaterRowHandled() = runBlocking<Unit> {
+        insertRow(ExecResult.RUNNING, ScheduleAction.Power(true), ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        insertRow(ExecResult.SKIPPED, ScheduleAction.Power(false), time = "05:55", entryId = 100)
+        at("06:05")
+        graph.runner.run()
+        val row = rowOf(99)
+        assertEquals(ExecResult.SUCCESS.name, row.result, row.message)
+        assertEquals(listOf(ScheduleAction.WaterSetpoint(BigDecimal(72))), ScheduleAction.decode(row.actions))
+        assertEquals(StoveState.OFF, view().state)
+        assertEquals(0, BigDecimal(72).compareTo(view().waterSetpoint?.value))
+    }
+
+    @Test fun olderStaleSetpointDoesNotRevertANewerRetry() = runBlocking<Unit> {
+        insertRow(ExecResult.RUNNING, ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        insertRow(ExecResult.RETRY, ScheduleAction.WaterSetpoint(BigDecimal(70)), attempts = 1, time = "05:51", entryId = 100)
+        at("06:05")
+        graph.runner.run()
+        assertEquals(ExecResult.SUPERSEDED.name, rowOf(99).result)
+        assertEquals(ExecResult.SUCCESS.name, rowOf(100).result)
+        assertEquals(1, eepromWrites())
+        assertEquals(0, BigDecimal(70).compareTo(view().waterSetpoint?.value))
+    }
+
+    @Test fun retryAndStaleRunningRowsAreProcessedInScheduledOrder() = runBlocking<Unit> {
+        insertRow(ExecResult.RETRY, ScheduleAction.PowerLevel(BigDecimal(4)), attempts = 1, time = "05:51", entryId = 100)
+        insertRow(ExecResult.RUNNING, ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        val order = recordUpdateOrder()
+        at("06:05")
+        graph.runner.run()
+        assertEquals(listOf(99L, 100L), order())
     }
 
     @Test fun modeActionNeedsExpertViewAtExecution() = runBlocking<Unit> {

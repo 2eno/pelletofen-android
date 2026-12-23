@@ -60,7 +60,7 @@ data class RunReport(val executed: Int, val retryPending: Boolean)
  * never executed twice. Before each action the stove is read: nothing is sent during an alarm,
  * ON only when the stove allows it, and values that are already set are not written again.
  * A failed write is not repeated blindly: the next attempt reads first and only sends what is
- * still missing.
+ * still missing. A retry drops every action that a later occurrence of the device has taken over.
  */
 @Singleton
 class ScheduleRunner @Inject constructor(
@@ -100,10 +100,11 @@ class ScheduleRunner @Inject constructor(
         val due = ScheduleCalculator.occurrences(set, from, now, clock.zone)
             .filter { db.log().byKey(it.key) == null }
         // RETRY rows, and RUNNING rows of a run that was killed (process death) are attempted again
-        val retries = db.log().withResult(deviceKey, ExecResult.RETRY.name) +
-            db.log().withResult(deviceKey, ExecResult.RUNNING.name).filter {
-                Duration.between(Instant.ofEpochMilli(it.scheduledAt), now) > STALE_RUNNING
-            }
+        val stale = db.log().withResult(deviceKey, ExecResult.RUNNING.name).filter {
+            Duration.between(Instant.ofEpochMilli(it.scheduledAt), now) > STALE_RUNNING
+        }
+        val retries = (db.log().withResult(deviceKey, ExecResult.RETRY.name) + stale)
+            .sortedWith(compareBy({ it.scheduledAt }, { it.entryId }))
         db.log().saveCheckpoint(ScheduleStateEntity(deviceKey, now.toEpochMilli()))
         if (due.isEmpty() && retries.isEmpty()) return RunReport(0, false)
 
@@ -121,12 +122,18 @@ class ScheduleRunner @Inject constructor(
         var retryPending = false
         // retries of earlier runs first (they are older)
         for (row in retries) {
+            val actions = ScheduleAction.decode(row.actions)
+            val open = notTakenOver(row, actions, plan.run)
+            if (open.isEmpty() && actions.isNotEmpty()) {
+                db.log().update(row.copy(result = ExecResult.SUPERSEDED.name, executedAt = now.toEpochMilli()))
+                continue
+            }
             if (Duration.between(Instant.ofEpochMilli(row.scheduledAt), now) > window) {
                 db.log().update(row.copy(result = ExecResult.FAILED.name, executedAt = now.toEpochMilli(), message = "too late for another attempt"))
                 notifyFailure(row.profileName, row.message)
                 continue
             }
-            val r = execute(deviceKey, row, ScheduleAction.decode(row.actions))
+            val r = execute(deviceKey, row.copy(actions = ScheduleAction.encode(open)), open)
             executed++
             retryPending = retryPending || r == ExecResult.RETRY
         }
@@ -137,6 +144,18 @@ class ScheduleRunner @Inject constructor(
             retryPending = retryPending || r == ExecResult.RETRY
         }
         return RunReport(executed, retryPending)
+    }
+
+    /**
+     * The actions of an earlier [row] that no later occurrence has taken over: neither a logged one
+     * (whatever its result, the plan has moved on) nor one that is about to run.
+     */
+    private suspend fun notTakenOver(row: ExecutionLogEntity, actions: List<ScheduleAction>, planned: List<PlannedRun>): List<ScheduleAction> {
+        val logged = db.log().recent(row.deviceKey)
+            .filter { it.scheduledAt > row.scheduledAt || (it.scheduledAt == row.scheduledAt && it.entryId > row.entryId) }
+            .flatMap { ScheduleAction.decode(it.actions) }
+        val later = (logged + planned.flatMap { it.actions }).map { it.groupKey }.toSet()
+        return actions.filter { it.groupKey !in later }
     }
 
     private suspend fun startRow(deviceKey: String, run: PlannedRun): ExecutionLogEntity? {
