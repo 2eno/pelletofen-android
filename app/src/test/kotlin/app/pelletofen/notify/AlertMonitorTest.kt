@@ -113,6 +113,39 @@ class AlertMonitorTest {
         assertEquals(1, count(app.pelletofen.data.settings.NotificationType.OFFLINE))
     }
 
+    private fun refusePosting() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    private fun allowPosting() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    /** Refused first, then allowed with the condition unchanged: exactly one notification, never a second one. */
+    private suspend fun assertNotifiedOnceAfterRefusal(reading: suspend () -> Unit) {
+        refusePosting()
+        reading()
+        assertEquals(0, channels().size)
+        allowPosting()
+        reading()
+        assertEquals(1, channels().size, "notified once posting is allowed")
+        dismissAll()
+        reading()
+        reading()
+        assertEquals(0, channels().size, "not notified again")
+    }
+
+    @Test fun refusedAlarmIsNotifiedOnceAllowed() = runBlocking<Unit> {
+        assertNotifiedOnceAfterRefusal { alarmReading() }
+    }
+
+    @Test fun refusedPelletsLowIsNotifiedOnceAllowed() = runBlocking<Unit> {
+        assertNotifiedOnceAfterRefusal { monitor.onReading(device, Fixtures.view(pelletsLow = true)) }
+    }
+
+    @Test fun refusedOfflineIsNotifiedOnceAllowed() = runBlocking<Unit> {
+        val error = StoveException.StoveNotResponding(30)
+        refusePosting()
+        repeat(AlertMonitor.OFFLINE_AFTER_FAILURES - 1) { monitor.onReadFailed(device, error) }
+        assertNotifiedOnceAfterRefusal { monitor.onReadFailed(device, error) }
+    }
+
     @Test fun alarmClassifierMapsKinds() {
         assertEquals(AlarmKind.IGNITION, AlarmClassifier.kind("Ignition failed"))
         assertEquals(AlarmKind.PELLETS, AlarmClassifier.kind("Pellet finished"))
