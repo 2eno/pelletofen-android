@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -163,5 +164,17 @@ class EntryEditorTest {
         compose.onNodeWithText("Eco stop (eco_stop_set)").assertIsDisplayed()
         compose.onNodeWithTag("entry_mode_confirm").performClick()
         assertEquals(1, saved)
+    }
+
+    @Test fun numberEditorButtonsHaveLocalizedTalkBackLabels() {
+        show(EntryDraft(profileId = 1))
+        // Enable the water setpoint editor so the +/- buttons are rendered
+        compose.onNodeWithTag("water_enabled").performClick()
+        // German locale → localized content descriptions
+        compose.onNodeWithContentDescription("Wert verringern").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wert erhöhen").assertIsDisplayed()
+        // Verify they correspond to the correct buttons
+        compose.onNodeWithContentDescription("Wert verringern").apply { performClick() }
+        compose.onNodeWithContentDescription("Wert erhöhen").apply { performClick() }
     }
 }

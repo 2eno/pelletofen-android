@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -452,17 +454,19 @@ private fun ValueAction(
         if (def == null) Text(stringResource(R.string.entry_not_supported), style = MaterialTheme.typography.bodySmall)
     }
     if (value != null && def != null) {
+        val decreaseLabel = stringResource(R.string.dash_decrease)
+        val increaseLabel = stringResource(R.string.dash_increase)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 onChange((value - step).coerce(min, max))
             }, enabled = min == null || value > min, modifier = Modifier.testTag("${tag}_minus")) {
-                Text("−")
+                Text("−", modifier = Modifier.clearAndSetSemantics { contentDescription = decreaseLabel })
             }
             Text(show(value), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("${tag}_value"))
             OutlinedButton(onClick = {
                 onChange((value + step).coerce(min, max))
             }, enabled = max == null || value < max, modifier = Modifier.testTag("${tag}_plus")) {
-                Text("+")
+                Text("+", modifier = Modifier.clearAndSetSemantics { contentDescription = increaseLabel })
             }
         }
         if (min != null && max != null) {
