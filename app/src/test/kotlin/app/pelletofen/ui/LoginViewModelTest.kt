@@ -56,6 +56,14 @@ class LoginViewModelTest {
         assertEquals(1, graph.repository.state.devices.size)
     }
 
+    @Test fun failedDeviceListDoesNotFailTheLogin() {
+        cloud.deviceListBody = "no json"
+        viewModel.login(cloud.email, cloud.password)
+        awaitIdle()
+        assertEquals(null, viewModel.state.value.error)
+        assertEquals(0, scheduleWork().size)
+    }
+
     @Test fun failedLoginStartsNoScheduleRun() {
         viewModel.login(cloud.email, "wrong")
         awaitIdle()

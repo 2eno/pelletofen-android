@@ -62,6 +62,11 @@ class LogoutScheduleTest {
         clock.now = LocalDateTime.parse(dateTime).atZone(zone).toInstant()
     }
 
+    private suspend fun addEntry(key: String, time: String, action: ScheduleAction) {
+        val profile = graph.schedules.addProfile(key, "Werktag")
+        graph.schedules.saveEntry(ScheduleEntry(0, profile, DayOfWeek.entries.toSet(), LocalTime.parse(time), listOf(action)))
+    }
+
     private fun notifications() = shadowOf(graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
 
     @Test fun dueEntryAfterLogoutIsIgnoredAndRunsAgainAfterLogin() = runBlocking<Unit> {
@@ -93,5 +98,45 @@ class LogoutScheduleTest {
         graph.runner.run()
         assertEquals(ExecResult.SUCCESS.name, graph.db.log().recent(key).first().result)
         assertEquals(writes + 1, cloud.count("/deviceRequestWriting"))
+    }
+
+    @Test fun entryDueWhileLoggedOutIsNotCaughtUpAtLogin() = runBlocking<Unit> {
+        cloud.buffer[33] = 0 // status_get OFF: switching on would be allowed
+        val key = login()
+        graph.repository.refresh(key)
+        addEntry(key, "06:00", ScheduleAction.Power(true))
+        graph.runner.run() // checkpoint 05:50
+        graph.session.logout()
+        at("2026-11-30T06:10")
+        graph.runner.run()
+
+        at("2026-11-30T06:20") // within the catch-up window
+        login()
+        graph.runner.run()
+
+        assertEquals(0, cloud.count("/deviceRequestWriting"))
+        assertEquals(emptyList(), graph.db.log().recent(key))
+        assertEquals(0, notifications().size)
+    }
+
+    @Test fun pendingRetryIsNotSentAfterLogoutAndLogin() = runBlocking<Unit> {
+        cloud.buffer[33] = 0
+        val key = login()
+        graph.repository.refresh(key)
+        addEntry(key, "06:00", ScheduleAction.Power(true))
+        graph.runner.run()
+        at("2026-11-30T06:00:10")
+        cloud.droppedStatusPolls = Int.MAX_VALUE // the read fails: the entry waits for another attempt
+        assertEquals(true, graph.runner.run().retryPending)
+        graph.session.logout()
+        cloud.droppedStatusPolls = 0
+
+        at("2026-11-30T06:05")
+        login()
+        graph.runner.run()
+
+        assertEquals(0, cloud.count("/deviceRequestWriting"))
+        assertEquals(ExecResult.SKIPPED.name, graph.db.log().recent(key).single().result)
+        assertEquals(0, notifications().size)
     }
 }
