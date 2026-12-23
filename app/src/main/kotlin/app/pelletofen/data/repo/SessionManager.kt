@@ -35,6 +35,7 @@ class SessionManager @Inject constructor(
 
     suspend fun logout() {
         secrets.clear()
+        repository.removeCloudDevices()
         repository.clearSessionData()
         settings.update { it.copy(demoMode = false, selectedDeviceKey = null) }
         repository.reloadLocal()

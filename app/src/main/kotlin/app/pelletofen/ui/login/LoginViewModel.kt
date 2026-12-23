@@ -3,8 +3,11 @@ package app.pelletofen.ui.login
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pelletofen.data.repo.SessionManager
+import app.pelletofen.data.repo.StoveRepository
 import app.pelletofen.data.settings.AppSettings
 import app.pelletofen.data.settings.SettingsRepository
+import app.pelletofen.work.WorkScheduler
+import app.pelletofen.work.runIgnoringFailures
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -30,6 +33,8 @@ class LoginViewModel @Inject constructor(
     private val session: SessionManager,
     private val settings: SettingsRepository,
     private val log: app.pelletofen.util.DebugLog,
+    private val repository: StoveRepository,
+    private val work: WorkScheduler,
 ) : ViewModel() {
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
@@ -50,6 +55,12 @@ class LoginViewModel @Inject constructor(
         run {
             settings.update { it.copy(baseUrl = _state.value.baseUrl, customerCode = _state.value.customerCode) }
             session.login(email.trim(), password)
+            // logout removed the devices and with them the schedule alarm: set it again once they are back.
+            // A failed device list does not fail the login; the dashboard shows it and offers a reload.
+            runIgnoringFailures("device list after login failed", log::e) {
+                repository.loadDevices()
+                work.runSchedulesNow("login")
+            }
         }
     }
 
