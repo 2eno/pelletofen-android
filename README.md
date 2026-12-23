@@ -177,15 +177,15 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew ktlintCheck detekt :app:lintDebug                  # Stil und statische Analyse
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
-Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 240 Tests im Kern,
-26 Cloud-Tests (MockWebServer), 128 App-Tests.
+Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 241 Tests im Kern,
+47 Cloud-Tests (MockWebServer), 184 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
 | Formelauswerter | alle geforderten Fälle (`-2**2`, `7//2`, `-7//2`, `-7%3`, `IF(… and …)`, `(300-65536)/10`, `41/2`, `# Mod 16`) und ~40 weitere, Schutz gegen Missbrauch |
 | Wertumrechnung | Maske, BCD bei `is_hex`, Rundung, Vorzeichen, 0x8000 = unbekannt, Grenzen, Rohwert-Grenzen |
 | Zeitpläne | Wochentage, Zeitzonen, Sommerzeit (Lücke und doppelte Stunde), Ausnahmen, Nachholen, Gültigkeit, Konflikte, Export |
-| Cloud (MockWebServer) | Signup, Login, Pflicht-Header, falsches Passwort, 401 und Refresh, Ablauf, Fallback-Login, asynchrones Lesen mit „waiting“, Ofen antwortet nicht, Schreiben genau einmal, fehlendes „Cmd“, Netzwerkfehler, leere oder Nicht-JSON-Antworten (z. B. HTML-Fehlerseite), Fehlertext des Servers |
+| Cloud (MockWebServer) | Signup, Login, Pflicht-Header, falsches Passwort, 401 und Refresh, Ablauf, Fallback-Login, asynchrones Lesen mit „waiting“, Ofen antwortet nicht, Schreiben genau einmal, fehlendes „Cmd“, Netzwerkfehler (nach angenommenem Schreiben: „nicht bestätigt“), leere oder Nicht-JSON-Antworten (z. B. HTML-Fehlerseite), Fehlertext des Servers |
 | App-Integration | Login bis Lesen, serialisiertes Polling, Bestätigung, Grenzen, EEPROM-Limit, Offline, Logout, Zeitplan-Engine (pünktlich, keine Doppelausführung, Alarm, verpasst, Nachholen, Wiederholung, Pause), Benachrichtigungen, mehrere Öfen, Verlauf |
 | Compose-UI | Dashboard (Bestätigung, Sollwert erst bei „Übernehmen“, Grenzen, Alarm, Offline, °F), Zeitpläne „Heute“ (Tagesblöcke, Ergebnis, Antippen), Zeitplan-Editor (Grenzen, Wochentage, Konflikte, Alarm gestellt, Modus nur mit Expertenansicht und Bestätigung), Ofen-Einstellungen (Schutzstufen, Experten-Dialog, Uhr) |
 | App-Start | echte App mit Hilt auf API 36 und 37: Demo starten, Ein/Aus, Ofen wechseln, Zeitpläne anlegen, alle Seiten, Expertenansicht, Neuaufbau der Activity, Abmelden und erneut Demo; Hintergrund-Ausnahmen lassen den Test scheitern |

@@ -147,11 +147,11 @@ class AguaCloudClient(
         )
         val request = authed("deviceRequestWriting") { api.deviceRequestWriting(LOCAL_FALSE, it, body) }
         val id = (request as? JsonObject)?.text("idRequest") ?: throw StoveException.Protocol("write without idRequest")
-        var status = jobStatusOrNull(id)
+        var status = writeStatusOrNull(id)
         var retries = 0
         while (status?.text("jobAnswerStatus") != "completed" && retries < WRITE_STATUS_RETRIES) {
             sleep(1000)
-            status = jobStatusOrNull(id)
+            status = writeStatusOrNull(id)
             retries++
         }
         val state = status?.text("jobAnswerStatus")
@@ -166,6 +166,16 @@ class AguaCloudClient(
     } catch (e: StoveException.Http) {
         logger.log("deviceJobStatus -> HTTP ${e.code}, still waiting")
         null
+    }
+
+    /**
+     * Status poll after an accepted write: the command may already have reached the stove, so a lost
+     * connection counts as a missing answer and never as a failed send.
+     */
+    private suspend fun writeStatusOrNull(id: String): JsonObject? = try {
+        jobStatusOrNull(id)
+    } catch (e: StoveException.Network) {
+        null // already logged by call()
     }
 
     private fun parseBuffer(status: JsonObject): Map<Int, Long> {

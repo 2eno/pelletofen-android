@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 
 /** MockWebServer dispatcher that behaves like the cloud (state machine per scenario). */
 class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
@@ -19,6 +20,12 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
     var writeWaitingPolls = 2
     var stoveResponds = true
     var writeAnswerHasCmd = true
+
+    /** The connection drops instead of answering this many deviceJobStatus polls. */
+    var droppedStatusPolls = 0
+
+    /** The connection drops after deviceRequestWriting was received. */
+    var dropWriteRequest = false
     var refreshWorks = true
     var signupCode = 201
     var signupBody = "{}"
@@ -84,6 +91,7 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
             path == "/deviceGetInfo" -> json(200, """{"device_info":[{"id_registers_map":99,"mac":"AA:BB"}]}""")
             path == "/deviceGetRegistersMap" -> json(200, registersJson)
             path == "/deviceGetBufferReading" -> json(200, """{"idRequest":"${newJob("r")}"}""")
+            path == "/deviceRequestWriting" && dropWriteRequest -> dropped()
             path == "/deviceRequestWriting" -> {
                 val o = Json.parseToJsonElement(body).jsonObject
                 if (stoveResponds && writeAnswerHasCmd) {
@@ -93,10 +101,13 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
                 }
                 json(200, """{"idRequest":"${newJob("w")}"}""")
             }
+            path.startsWith("/deviceJobStatus/") && droppedStatusPolls > 0 -> dropped().also { droppedStatusPolls-- }
             path.startsWith("/deviceJobStatus/") -> jobStatus(path.removePrefix("/deviceJobStatus/"))
             else -> json(404, "{}")
         }
     }
+
+    private fun dropped() = MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
 
     private fun authorized(request: RecordedRequest): Boolean =
         !revoked && request.getHeader("Authorization") == validToken && request.getHeader("local") == "false"
