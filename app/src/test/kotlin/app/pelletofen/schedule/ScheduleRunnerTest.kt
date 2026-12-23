@@ -7,11 +7,14 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.pelletofen.MutableClock
 import app.pelletofen.TestGraph
+import app.pelletofen.core.backend.StoveDevice
 import app.pelletofen.core.command.StoveCommand
 import app.pelletofen.core.schedule.ScheduleAction
 import app.pelletofen.core.schedule.ScheduleEntry
 import app.pelletofen.core.stove.StoveState
+import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.db.ExecutionLogEntity
+import app.pelletofen.data.repo.ReadingListener
 import app.pelletofen.data.schedule.ExecResult
 import java.math.BigDecimal
 import java.time.DayOfWeek
@@ -21,7 +24,11 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -43,9 +50,21 @@ class ScheduleRunnerTest {
     private lateinit var deviceKey: String
     private val workdays = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)
 
+    /** Set to hold the next stove read, so the test can cancel a run in the middle of an entry. */
+    @Volatile private var holdRead: CompletableDeferred<Unit>? = null
+    private val releaseRead = CompletableDeferred<Unit>()
+    private val readGate = object : ReadingListener {
+        override suspend fun onReading(device: StoveDevice, view: StoveView) {
+            val reached = holdRead ?: return
+            holdRead = null
+            reached.complete(Unit)
+            releaseRead.await()
+        }
+    }
+
     @Before fun setUp() = runBlocking<Unit> {
         shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        graph = TestGraph(clock = clock)
+        graph = TestGraph(clock = clock, listeners = setOf(readGate))
         graph.notifier.createChannels()
         graph.session.startDemo()
         withTimeout(10_000) { while (graph.repository.state.devices.isEmpty()) delay(10) }
@@ -92,6 +111,61 @@ class ScheduleRunnerTest {
         assertEquals(0, graph.runner.run().executed)
         assertEquals(1, log().size)
         assertEquals(1, eepromWrites())
+    }
+
+    private suspend fun cancelRunDuringFirstEntry() = coroutineScope {
+        val reached = CompletableDeferred<Unit>()
+        holdRead = reached
+        val run = launch { graph.runner.run() }
+        withTimeout(10_000) { reached.await() }
+        run.cancelAndJoin()
+        // the read runs in the repository's scope and is shared: let it finish, or later reads wait for it
+        releaseRead.complete(Unit)
+    }
+
+    @Test fun interruptedRunExecutesTheNotYetStartedEntryLater() = runBlocking<Unit> {
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        val first = addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        val second = addEntry("06:01", ScheduleAction.PowerLevel(BigDecimal(4)))
+        at("06:01:10")
+        cancelRunDuringFirstEntry()
+        assertEquals(listOf(first), log().map { it.entryId })
+        at("06:02")
+        assertEquals(1, graph.runner.run().executed)
+        assertEquals(ExecResult.SUCCESS.name, log().single { it.entryId == second }.result)
+        assertEquals(1, eepromWrites())
+        // the interrupted entry is attempted again once it is stale, the other one is not repeated
+        at("06:12")
+        assertEquals(1, graph.runner.run().executed)
+        at("06:13")
+        assertEquals(0, graph.runner.run().executed)
+        assertEquals(listOf(ExecResult.SUCCESS.name, ExecResult.SUCCESS.name), log().map { it.result })
+        assertEquals(2, eepromWrites())
+    }
+
+    @Test fun interruptedRunLogsTheNotYetStartedEntryAsMissedOutsideTheWindow() = runBlocking<Unit> {
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        val second = addEntry("06:01", ScheduleAction.Power(false))
+        at("06:01:10")
+        cancelRunDuringFirstEntry()
+        at("06:45")
+        assertEquals(0, graph.runner.run().executed)
+        assertEquals(2, log().size)
+        assertEquals(ExecResult.MISSED.name, log().single { it.entryId == second }.result)
+        assertEquals(0, eepromWrites())
+    }
+
+    @Test fun interruptedFirstEverRunKeepsTheStartOfItsWindow() = runBlocking<Unit> {
+        graph.db.openHelper.writableDatabase.execSQL("DELETE FROM schedule_state")
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        val second = addEntry("06:01", ScheduleAction.Power(false))
+        at("06:01:10")
+        cancelRunDuringFirstEntry()
+        at("06:45")
+        graph.runner.run()
+        assertEquals(ExecResult.MISSED.name, log().single { it.entryId == second }.result)
     }
 
     @Test fun corruptStoredNumberSkipsWholeEntryWithoutWriting() = runBlocking<Unit> {
