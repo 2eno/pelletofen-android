@@ -75,6 +75,7 @@
     <string name="dash_stale">values outdated</string>
     <string name="dash_power_unavailable">On/off not possible right now</string>
     <string name="dash_power_unavailable_hint">The stove does not allow on/off in its current state (e.g. during final cleaning or an alarm).</string>
+    <string name="dash_power_no_value_hint">The register map defines no value for on or off. The app does not guess one.</string>
     <string name="dash_offline_title">Stove offline</string>
     <string name="dash_offline_text">The stove does not answer or is not connected to the cloud. The last known values are shown.</string>
     <string name="dash_error_title">Cloud error</string>

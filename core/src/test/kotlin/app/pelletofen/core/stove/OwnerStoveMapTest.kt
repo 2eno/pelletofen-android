@@ -54,6 +54,11 @@ class OwnerStoveMapTest {
         assertTrue(CommandPlanner.isConfirmed(StoveCommand.TurnOn, view(1)))
     }
 
+    @Test fun onOffPlansTheValuesDefinedByTheMap() {
+        assertEquals(85L, CommandPlanner.plan(view(0), StoveCommand.TurnOn).single().raw)
+        assertEquals(170L, CommandPlanner.plan(view(7), StoveCommand.TurnOff).single().raw)
+    }
+
     @Test fun turnOffInStandbyIsStillPossible() {
         val standby = view(7)
         assertTrue(standby.canTurnOff)

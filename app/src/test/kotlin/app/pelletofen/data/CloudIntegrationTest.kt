@@ -1,15 +1,23 @@
 package app.pelletofen.data
 
+import app.pelletofen.MutableClock
 import app.pelletofen.TestGraph
 import app.pelletofen.cloud.FakeCloud
 import app.pelletofen.core.backend.StoveException
 import app.pelletofen.core.command.CommandRejected
 import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.schedule.ScheduleAction
+import app.pelletofen.core.schedule.ScheduleEntry
 import app.pelletofen.core.stove.StoveState
 import app.pelletofen.data.repo.CommandResult
 import app.pelletofen.data.repo.CommandSource
 import app.pelletofen.data.repo.Session
+import app.pelletofen.data.schedule.ExecResult
 import java.math.BigDecimal
+import java.time.DayOfWeek
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -178,5 +186,28 @@ class CloudIntegrationTest {
         assertEquals(Session.LoggedOut, graph.repository.state.session)
         // the app id survives the logout (one id per installation)
         assertNotNull(graph.secrets.loadSession()?.appId)
+    }
+
+    @Test fun scheduleLogsWhyOnIsNotPossibleWithoutOnValue() = runBlocking<Unit> {
+        cloud.registersBody = cloud.registersJson.replace(Regex("\"description\"\\s*:\\s*\"ON\""), "\"description\": \"-\"")
+        cloud.buffer[33] = 0 // status_get OFF
+        val zone = ZoneId.of("Europe/Berlin")
+        val clock = MutableClock(LocalDateTime.parse("2026-11-30T05:50").atZone(zone).toInstant(), zone)
+        graph.close()
+        graph = TestGraph(cloudUrl = server.url("/").toString(), clock = clock)
+        loggedIn()
+        val deviceKey = graph.repository.state.selectedKey!!
+        graph.repository.refresh(deviceKey)
+        graph.runner.run() // the first run only sets the checkpoint
+        val profile = graph.schedules.addProfile(deviceKey, "Test")
+        graph.schedules.saveEntry(
+            ScheduleEntry(0, profile, DayOfWeek.entries.toSet(), LocalTime.of(6, 0), listOf(ScheduleAction.Power(true))),
+        )
+        clock.now = LocalDateTime.parse("2026-11-30T06:00:20").atZone(zone).toInstant()
+        graph.runner.run()
+        val row = graph.db.log().recent(deviceKey).single()
+        assertEquals(ExecResult.SKIPPED.name, row.result)
+        assertEquals("on not supported: the register map defines no ON value", row.message)
+        assertEquals(0, cloud.count("/deviceRequestWriting"))
     }
 }

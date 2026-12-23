@@ -33,10 +33,6 @@ object StoveKeys {
     val H2O_ROOM_SETPOINT: BigDecimal = BigDecimal("40.5")
 
     fun isRoomSetpoint(key: String) = AIR_VARIANTS.any { key == "temp_${it}_set" }
-
-    /** Fallback on/off values if the map has no clear text for status_managed_get. */
-    val ON_FALLBACK: BigDecimal = BigDecimal(85)
-    val OFF_FALLBACK: BigDecimal = BigDecimal(170)
 }
 
 /** A selectable option of a register (e.g. a power level). */
@@ -109,22 +105,23 @@ class StoveView(val reading: StoveReading, private val language: String = Regist
 
     val hasOnOff: Boolean = StoveKeys.STATUS_MANAGED in map
 
+    /** On/off values as named by the register map; null = not defined, then the action is not offered. */
+    val onValue: BigDecimal? = map[StoveKeys.STATUS_MANAGED]?.valueForText("ON")
+    val offValue: BigDecimal? = map[StoveKeys.STATUS_MANAGED]?.valueForText("OFF")
+
     /** The register map decides in which states switching on is allowed (status_managed_on_enable). */
-    val canTurnOn: Boolean = hasOnOff &&
+    val canTurnOn: Boolean = onValue != null &&
         !alarmActive &&
         when (val enable = map[StoveKeys.ON_ENABLE]) {
             null -> state == StoveState.OFF
             else -> reading.isEnableRegisterSatisfied(enable)
         }
 
-    val canTurnOff: Boolean = hasOnOff &&
+    val canTurnOff: Boolean = offValue != null &&
         when (val enable = map[StoveKeys.OFF_ENABLE]) {
             null -> state.isRunning
             else -> reading.isEnableRegisterSatisfied(enable)
         }
-
-    val onValue: BigDecimal = map[StoveKeys.STATUS_MANAGED]?.valueForText("ON") ?: StoveKeys.ON_FALLBACK
-    val offValue: BigDecimal = map[StoveKeys.STATUS_MANAGED]?.valueForText("OFF") ?: StoveKeys.OFF_FALLBACK
 
     /**
      * Temperature register like the manufacturer app: the first existing, enabled register of the

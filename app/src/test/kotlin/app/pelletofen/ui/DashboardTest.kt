@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import app.pelletofen.core.backend.StoveException
 import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.register.RegisterMap
 import app.pelletofen.core.register.StoveReading
 import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.repo.CommandProgress
@@ -137,6 +138,14 @@ class DashboardTest {
         compose.onNodeWithText("AL 03 PELLETS LEER").assertIsDisplayed()
         compose.onNodeWithTag("power_unavailable").assertIsDisplayed()
         compose.onNodeWithTag("power_button").assertDoesNotExist()
+    }
+
+    @Test fun mapWithoutOnOffValuesExplainsWhyThereIsNoButton() {
+        val view = Fixtures.view(heating = false)
+        val map = RegisterMap(view.reading.map.registers.values.map { if (it.key == "status_managed_get") it.copy(encVal = emptyList()) else it })
+        show(DashboardUi(Fixtures.state(view = StoveView(StoveReading(map, view.reading.raw, view.reading.timestamp), "GER"))))
+        compose.onNodeWithTag("power_button").assertDoesNotExist()
+        compose.onNodeWithText("Die Registerkarte definiert keinen Wert für Ein bzw. Aus. Die App rät keinen Wert.").assertExists()
     }
 
     @Test fun offlineBanner() {

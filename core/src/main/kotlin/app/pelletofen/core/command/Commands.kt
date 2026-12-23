@@ -58,14 +58,16 @@ object CommandPlanner {
     fun plan(view: StoveView, command: StoveCommand): List<RegisterWrite> = when (command) {
         StoveCommand.TurnOn -> {
             requireOnOff(view)
+            val value = view.onValue ?: throw noValue("ON")
             if (view.alarmActive) throw CommandRejected(CommandRejected.Reason.ALARM_ACTIVE, "alarm active")
             if (!view.canTurnOn) throw CommandRejected(CommandRejected.Reason.NOT_ALLOWED_IN_STATE, "switching on not allowed now")
-            listOf(write(view.reading.map[StoveKeys.STATUS_MANAGED]!!, view.onValue, limitRaw = false))
+            listOf(write(view.reading.map[StoveKeys.STATUS_MANAGED]!!, value, limitRaw = false))
         }
         StoveCommand.TurnOff -> {
             requireOnOff(view)
+            val value = view.offValue ?: throw noValue("OFF")
             if (!view.canTurnOff) throw CommandRejected(CommandRejected.Reason.NOT_ALLOWED_IN_STATE, "switching off not allowed now")
-            listOf(write(view.reading.map[StoveKeys.STATUS_MANAGED]!!, view.offValue, limitRaw = false))
+            listOf(write(view.reading.map[StoveKeys.STATUS_MANAGED]!!, value, limitRaw = false))
         }
         is StoveCommand.SetValue -> {
             val def = view.reading.map[command.key]
@@ -123,6 +125,8 @@ object CommandPlanner {
     private fun requireOnOff(view: StoveView) {
         if (!view.hasOnOff) throw CommandRejected(CommandRejected.Reason.NOT_SUPPORTED, "stove has no on/off register")
     }
+
+    private fun noValue(text: String) = CommandRejected(CommandRejected.Reason.NOT_SUPPORTED, "register map defines no $text value")
 
     private fun checkStep(def: RegisterDef, value: BigDecimal) {
         val step = def.step ?: return

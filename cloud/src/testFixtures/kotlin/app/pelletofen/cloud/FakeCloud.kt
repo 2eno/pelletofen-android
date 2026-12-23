@@ -34,6 +34,9 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
     /** Replaces the default deviceList answer when set. */
     var deviceListBody: String? = null
 
+    /** Replaces the default deviceGetRegistersMap answer when set. */
+    var registersBody: String? = null
+
     /** Replaces the comma-separated `Items` of a buffer answer (raw JSON), e.g. to inject out-of-range offsets. */
     var bufferItemsOverride: String? = null
     val buffer = mutableMapOf(33 to 4L, 3 to 62L, 32896 to 65L, 32828 to 1L, 32895 to 3L)
@@ -89,7 +92,7 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
                    "is_online":true,"name_product":"New York 22","extra":{"x":1}}]}""",
             )
             path == "/deviceGetInfo" -> json(200, """{"device_info":[{"id_registers_map":99,"mac":"AA:BB"}]}""")
-            path == "/deviceGetRegistersMap" -> json(200, registersJson)
+            path == "/deviceGetRegistersMap" -> json(200, registersBody ?: registersJson)
             path == "/deviceGetBufferReading" -> json(200, """{"idRequest":"${newJob("r")}"}""")
             path == "/deviceRequestWriting" && dropWriteRequest -> dropped()
             path == "/deviceRequestWriting" -> {
