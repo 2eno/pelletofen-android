@@ -212,6 +212,15 @@ class StoveRepository @Inject constructor(
 
     fun lastView(deviceKey: String): StoveView? = views[deviceKey]
 
+    /**
+     * A read that starts after this call. A read already in flight may have started before the
+     * command, so it is only waited for, never reused. Later callers still share the new read.
+     */
+    private suspend fun readAfterNow(deviceKey: String): StoveView {
+        synchronized(inFlight) { inFlight[deviceKey] }?.join()
+        return refresh(deviceKey)
+    }
+
     private suspend fun doRefresh(key: String): StoveView {
         val device = deviceOrLoad(key) ?: throw StoveException.Protocol("unknown device $key")
         if (state.selectedKey == key) _state.update { it.copy(refreshing = true) }
@@ -241,8 +250,10 @@ class StoveRepository @Inject constructor(
 
     /**
      * Executes a command. The command is checked against the current state and the register map
-     * before anything is sent. UI commands return after the stove accepted the write and are
-     * confirmed in the background; with [awaitConfirmation] the call waits for the confirmation.
+     * before anything is sent. Manual on/off is checked against a read made for this command (if it
+     * fails, nothing is sent); other commands may use a view up to [RepositoryTiming.precheckMaxAge]
+     * old. Schedules read the stove themselves before they execute. UI commands return after the
+     * stove accepted the write and are confirmed in the background; with [awaitConfirmation] the call waits for the confirmation.
      */
     suspend fun execute(
         command: StoveCommand,
@@ -260,8 +271,9 @@ class StoveRepository @Inject constructor(
             }
         }
         progress(CommandProgress.Phase.SENDING)
+        val onOff = command == StoveCommand.TurnOn || command == StoveCommand.TurnOff
         val view = try {
-            freshView(key, timing.precheckMaxAge)
+            if (onOff && source != CommandSource.SCHEDULE) readAfterNow(key) else freshView(key, timing.precheckMaxAge)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
