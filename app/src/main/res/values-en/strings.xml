@@ -64,6 +64,8 @@
     <string name="dash_setpoint">Setpoint: %1$s</string>
     <string name="dash_range">Range %1$s to %2$s</string>
     <string name="dash_apply">Apply %1$s</string>
+    <string name="dash_decrease">Decrease value</string>
+    <string name="dash_increase">Increase value</string>
     <string name="dash_real_power">Current power: %1$s</string>
     <string name="dash_pellets">Pellet supply</string>
     <string name="dash_pellets_low">Reserve reached – please refill</string>

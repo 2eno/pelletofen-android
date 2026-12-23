@@ -81,6 +81,8 @@
     <string name="dash_setpoint">Soll: %1$s</string>
     <string name="dash_range">Bereich %1$s bis %2$s</string>
     <string name="dash_apply">%1$s übernehmen</string>
+    <string name="dash_decrease">Wert verringern</string>
+    <string name="dash_increase">Wert erhöhen</string>
     <string name="dash_real_power">Aktuelle Leistung: %1$s</string>
     <string name="dash_pellets">Pelletvorrat</string>
     <string name="dash_pellets_low">Reserve erreicht – bitte nachfüllen</string>
