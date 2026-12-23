@@ -52,8 +52,8 @@ class StoveViewTest {
         val finalCleaning = view(33 to 6L)
         assertFalse(finalCleaning.canTurnOn)
         assertFalse(finalCleaning.canTurnOff)
-        assertEquals(0, BigDecimal(85).compareTo(off.onValue))
-        assertEquals(0, BigDecimal(170).compareTo(off.offValue))
+        assertEquals(0, BigDecimal(85).compareTo(off.onValue!!))
+        assertEquals(0, BigDecimal(170).compareTo(off.offValue!!))
     }
 
     @Test fun alarmUsesEnableRegister() {

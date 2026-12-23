@@ -321,7 +321,12 @@ private fun StatusCard(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.testTag("power_unavailable"),
                 )
-                Text(stringResource(R.string.dash_power_unavailable_hint), style = MaterialTheme.typography.bodySmall)
+                val hint = if (view.onValue == null || view.offValue == null) {
+                    R.string.dash_power_no_value_hint
+                } else {
+                    R.string.dash_power_unavailable_hint
+                }
+                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
             }
             command?.let { CommandStatus(it, unit, actions::dismissCommand) }
         }

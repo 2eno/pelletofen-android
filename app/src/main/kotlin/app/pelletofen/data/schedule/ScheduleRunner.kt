@@ -242,10 +242,12 @@ class ScheduleRunner @Inject constructor(
         // 2. on/off, only if the current state allows it
         actions.filterIsInstance<ScheduleAction.Power>().firstOrNull()?.let { power ->
             val current = stoves.lastView(deviceKey) ?: view
+            val unsupported = missingValue(current, power.on)
             outcomes += when {
                 current.alarmActive -> ExecResult.PAUSED_ALARM
                 power.on && current.state.isRunning -> ExecResult.ALREADY_SET
                 !power.on && (current.state == StoveState.OFF || current.state == StoveState.SHUTTING_DOWN) -> ExecResult.ALREADY_SET
+                unsupported != null -> ExecResult.SKIPPED.also { messages += unsupported }
                 power.on && !current.canTurnOn -> ExecResult.SKIPPED.also { messages += "on not allowed in state ${current.statusTextEnglish}" }
                 !power.on && !current.canTurnOff -> ExecResult.SKIPPED.also { messages += "off not allowed in state ${current.statusTextEnglish}" }
                 else -> {
@@ -258,6 +260,13 @@ class ScheduleRunner @Inject constructor(
             }
         }
         return finish(combine(outcomes), messages.joinToString("; ").ifBlank { null })
+    }
+
+    /** Log message if the register map does not name the value for switching on or off, else null. */
+    private fun missingValue(view: StoveView, on: Boolean): String? = when {
+        on && view.onValue == null -> "on not supported: the register map defines no ON value"
+        !on && view.offValue == null -> "off not supported: the register map defines no OFF value"
+        else -> null
     }
 
     /** Setpoints and modes that differ from the stove's current values (one write request). */

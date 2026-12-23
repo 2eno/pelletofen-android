@@ -128,6 +128,8 @@ wegen Alarm pausiert. Jeder Zustand wird nur einmal gemeldet.
   sind nicht beschreibbar. Der Wert muss außerdem in die Maske passen.
 - **Ein/Aus** ausschließlich über das Ein/Aus-Register (kontrollierte Abschaltsequenz). Erlaubt nur,
   wenn die Freigaberegister der Registerkarte es im aktuellen Zustand zulassen, Einschalten nie bei Alarm.
+  Die zu schreibenden Werte kommen nur aus den `enc_val`-Texten „ON“/„OFF“ der Registerkarte. Fehlt ein
+  Text, bietet die App die jeweilige Aktion nicht an (Zeitpläne protokollieren sie als übersprungen).
 - **Keine geratenen Register** im Normalbetrieb. Die Schutzstufe „änderbar“ ist eine Allowlist,
   unbekannte Register sind nie frei schreibbar.
 - **Keine automatische Wiederholung von Schreibbefehlen:** Eine Schreibanfrage wird genau einmal
@@ -182,8 +184,8 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew ktlintCheck detekt :app:lintDebug                  # Stil und statische Analyse
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
-Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 241 Tests im Kern,
-47 Cloud-Tests (MockWebServer), 195 App-Tests.
+Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 243 Tests im Kern,
+47 Cloud-Tests (MockWebServer), 198 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|

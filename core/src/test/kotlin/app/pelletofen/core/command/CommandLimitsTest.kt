@@ -9,6 +9,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import org.junit.Test
 
 /** Write limits (set_min, set_max, step), writability and on/off permission of [CommandPlanner]. */
@@ -182,10 +183,19 @@ class CommandLimitsTest {
         assertEquals(CommandRejected.Reason.NOT_ALLOWED_IN_STATE, reason(view(bare), StoveCommand.TurnOff))
     }
 
-    @Test fun onOffValuesFallBackWhenEncValMissing() {
+    @Test fun onOffWithoutValueTextIsNotOfferedAndNeverWritten() {
         val noText = onOff.copy(encVal = emptyList())
-        val v = view(listOf(noText, onEnable, offEnable), 11 to 1L, 12 to 1L)
+        val v = view(listOf(noText, onEnable, offEnable), *enabled)
+        assertFalse(v.canTurnOn)
+        assertFalse(v.canTurnOff)
+        assertEquals(CommandRejected.Reason.NOT_SUPPORTED, reason(v, StoveCommand.TurnOn))
+        assertEquals(CommandRejected.Reason.NOT_SUPPORTED, reason(v, StoveCommand.TurnOff))
+    }
+
+    @Test fun missingValueTextBlocksOnlyThatDirection() {
+        val onOnly = onOff.copy(encVal = listOf(EncodedValue("ENG", BigDecimal(85), "ON")))
+        val v = view(listOf(onOnly, onEnable, offEnable), *enabled)
         assertEquals(85L, CommandPlanner.plan(v, StoveCommand.TurnOn).single().raw)
-        assertEquals(170L, CommandPlanner.plan(v, StoveCommand.TurnOff).single().raw)
+        assertEquals(CommandRejected.Reason.NOT_SUPPORTED, reason(v, StoveCommand.TurnOff))
     }
 }

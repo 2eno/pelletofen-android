@@ -92,6 +92,7 @@
     <string name="dash_stale">Werte veraltet</string>
     <string name="dash_power_unavailable">Ein/Aus derzeit nicht möglich</string>
     <string name="dash_power_unavailable_hint">Der Ofen erlaubt Ein/Aus im aktuellen Zustand nicht (z. B. während der Endreinigung oder bei Alarm).</string>
+    <string name="dash_power_no_value_hint">Die Registerkarte definiert keinen Wert für Ein bzw. Aus. Die App rät keinen Wert.</string>
     <string name="dash_offline_title">Ofen offline</string>
     <string name="dash_offline_text">Der Ofen antwortet nicht oder ist nicht mit der Cloud verbunden. Angezeigt werden die letzten bekannten Werte.</string>
     <string name="dash_error_title">Cloud-Fehler</string>
