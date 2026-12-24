@@ -143,7 +143,7 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.testTag("schedules_export_status")) },
         topBar = {
             StoveTopBar(
                 title = stringResource(R.string.nav_schedules),
