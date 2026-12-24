@@ -27,6 +27,7 @@ class AguaCloudClientTest {
     private val server = MockWebServer()
     private var now = 1_800_000_000_000L
     private val sleeps = mutableListOf<Long>()
+    private var onSleep: () -> Unit = {}
     private lateinit var cloud: FakeCloud
     private val store = MemoryStore()
     private var creds: Credentials? = null
@@ -59,6 +60,7 @@ class AguaCloudClientTest {
             sleep = { ms ->
                 sleeps += ms
                 now += ms
+                onSleep()
             },
         )
     }
@@ -323,6 +325,46 @@ class AguaCloudClientTest {
         assertFailsWith<StoveException.Network> { client.write(d, writes) }
         assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
         assertEquals(0, cloud.count("/deviceJobStatus/w"))
+    }
+
+    @Test fun rejectedLoginWhilePollingAWriteIsNotConfirmed() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val writes = powerWrite(d)
+        onSleep = {
+            now += 3_600_000 // the token expires during the status poll
+            cloud.refreshWorks = false
+            cloud.password = "changed"
+        }
+        assertFailsWith<StoveException.WriteNotConfirmed> { client.write(d, writes) }
+        assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
+        assertEquals(2, cloud.count("/userLogin"), "a rejected password must not be sent again")
+    }
+
+    @Test fun missingCredentialsWhilePollingAWriteIsNotConfirmed() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val writes = powerWrite(d)
+        onSleep = {
+            now += 3_600_000
+            cloud.refreshWorks = false
+            creds = null
+        }
+        assertFailsWith<StoveException.WriteNotConfirmed> { client.write(d, writes) }
+        assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
+    }
+
+    @Test fun unusableLoginAnswerWhilePollingAWriteIsNotConfirmed() = runBlocking<Unit> {
+        login()
+        val d = device()
+        val writes = powerWrite(d)
+        onSleep = {
+            now += 3_600_000
+            cloud.refreshWorks = false
+            cloud.loginFailure = okhttp3.mockwebserver.MockResponse().setResponseCode(200).setBody("{}")
+        }
+        assertFailsWith<StoveException.WriteNotConfirmed> { client.write(d, writes) }
+        assertEquals(1, cloud.count("/deviceRequestWriting"), "the write must not be repeated")
     }
 
     private suspend fun powerWrite(d: StoveDevice): List<RegisterWrite> {
