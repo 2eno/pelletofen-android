@@ -169,13 +169,24 @@ class AguaCloudClient(
     }
 
     /**
-     * Status poll after an accepted write: the command may already have reached the stove, so a lost
-     * connection counts as a missing answer and never as a failed send.
+     * Status poll after an accepted write: the command may already have reached the stove, so an
+     * error here never counts as a failed send. A rejected or missing login ends the poll, so that
+     * the same credentials are not sent again; any other error counts as a missing answer.
      */
     private suspend fun writeStatusOrNull(id: String): JsonObject? = try {
         jobStatusOrNull(id)
-    } catch (e: StoveException.Network) {
-        null // already logged by call()
+    } catch (e: StoveException.InvalidCredentials) {
+        throw unconfirmedWithoutSession(e)
+    } catch (e: StoveException.NotLoggedIn) {
+        throw unconfirmedWithoutSession(e)
+    } catch (e: StoveException) {
+        logger.log("write status poll failed (${e.javaClass.simpleName}), still waiting")
+        null
+    }
+
+    private fun unconfirmedWithoutSession(e: StoveException): StoveException.WriteNotConfirmed {
+        logger.log("write status poll stopped (${e.javaClass.simpleName})")
+        return StoveException.WriteNotConfirmed(null)
     }
 
     private fun parseBuffer(status: JsonObject): Map<Int, Long> {
