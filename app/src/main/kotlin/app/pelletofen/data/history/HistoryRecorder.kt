@@ -25,8 +25,8 @@ class HistoryRecorder @Inject constructor(
 
     override suspend fun onReading(device: StoveDevice, view: StoveView) {
         val now = view.reading.timestamp
-        val last = db.measurements().latestTimestamp(device.key)
-        if (last != null && now.toEpochMilli() - last < MIN_INTERVAL.toMillis()) return
+        val last = db.measurements().lastRecordedTimestamp(device.key)?.let(Instant::ofEpochMilli)
+        if (last != null && !isDue(now, last)) return
         db.measurements().insert(
             MeasurementEntity(
                 deviceKey = device.key,
@@ -49,6 +49,16 @@ class HistoryRecorder @Inject constructor(
             db.log().deleteOlderThan(clock.instant().minus(RETENTION).toEpochMilli())
             db.log().deleteEepromBefore(clock.instant().minus(Duration.ofDays(3)).toEpochMilli())
         }
+    }
+
+    /**
+     * A reading is due once [MIN_INTERVAL] has passed since the last recorded one. If that one lies in the
+     * future of the clock, the system clock was set back: an earlier reading is then new, not out of order.
+     */
+    private fun isDue(reading: Instant, last: Instant): Boolean {
+        val clockSetBack = Duration.between(clock.instant(), last) > MIN_INTERVAL
+        val sinceLast = Duration.between(last, reading)
+        return (if (clockSetBack) sinceLast.abs() else sinceLast) >= MIN_INTERVAL
     }
 
     /** All enabled temperature registers with a value (actual and set values). */
