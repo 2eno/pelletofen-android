@@ -45,12 +45,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +83,7 @@ import app.pelletofen.core.schedule.ScheduleAction
 import app.pelletofen.data.db.ExecutionLogEntity
 import app.pelletofen.ui.components.StoveTopBar
 import app.pelletofen.ui.components.Times
+import app.pelletofen.ui.stove.ExportResult
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -128,8 +132,19 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
         stringResource(R.string.profile_template_weekend),
         stringResource(R.string.profile_template_holiday),
     )
+    val snackbar = remember { SnackbarHostState() }
+    val exportResult by viewModel.exportResult.collectAsStateWithLifecycle()
+    val saved = stringResource(R.string.export_saved)
+    val failed = stringResource(R.string.export_failed)
+    LaunchedEffect(exportResult) {
+        exportResult?.let {
+            snackbar.showSnackbar(if (it == ExportResult.SAVED) saved else failed)
+            viewModel.clearExportResult()
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.testTag("schedules_export_status")) },
         topBar = {
             StoveTopBar(
                 title = stringResource(R.string.nav_schedules),

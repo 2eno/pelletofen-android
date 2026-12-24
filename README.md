@@ -92,7 +92,7 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 - Nach jeder Ausführung wird der Wert zurückgelesen. Bei Fehlschlag kommt eine Benachrichtigung.
   Das Protokoll zeigt, wann, was und mit welchem Ergebnis ausgeführt wurde.
 - Export als Home-Assistant-Automationen oder als Text (z. B. für Hubitat Rule Machine mit den
-  Befehlen des Hubitat-Treibers).
+  Befehlen des Hubitat-Treibers). Eine Meldung zeigt, ob die Datei gespeichert wurde.
 - Ofeneigene Zeitschaltuhr (`chrono_*`): kein eigener Tab mehr (0.4.0). Die App warnt nur, wenn sie
   gleichzeitig mit App-Zeitplänen aktiv ist.
 
@@ -185,7 +185,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 244 Tests im Kern,
-50 Cloud-Tests (MockWebServer), 207 App-Tests.
+50 Cloud-Tests (MockWebServer), 211 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|

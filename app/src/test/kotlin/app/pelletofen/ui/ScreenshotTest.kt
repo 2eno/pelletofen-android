@@ -2,6 +2,7 @@ package app.pelletofen.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -108,7 +109,6 @@ class ScreenshotTest {
     @Config(qualifiers = "de-w411dp-h1500dp-xhdpi")
     fun schedules() {
         val (graph, _) = demoGraph()
-        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(graph.context)
         val key = graph.repository.state.selectedKey!!
         kotlinx.coroutines.runBlocking {
             val workday = graph.schedules.addProfile(key, "Werktag")
@@ -127,11 +127,7 @@ class ScreenshotTest {
             graph.schedules.saveEntry(e(weekend, we, "07:30", on, app.pelletofen.core.schedule.ScheduleAction.WaterSetpoint(BigDecimal(65))))
             graph.schedules.saveEntry(e(weekend, we, "23:00", off))
         }
-        val alarms = app.pelletofen.work.AlarmScheduler(graph.context, graph.schedules, graph.settings, graph.db, graph.clock, graph.log)
-        val work = app.pelletofen.work.WorkScheduler(graph.context, graph.settings, graph.schedules, graph.scope)
-        val vm = app.pelletofen.ui.schedule.SchedulesViewModel(
-            graph.repository, graph.schedules, graph.settings, graph.db, alarms, work, graph.notifier, graph.clock, graph.context,
-        )
+        val vm = graph.schedulesViewModel()
         compose.setContent { PelletTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) { app.pelletofen.ui.schedule.SchedulesScreen({ _, _ -> }, vm) } }
         compose.waitReal { vm.state.value.set.entries.size == 6 && vm.state.value.targets != null }
         compose.onRoot().captureRoboImage("screenshots/schedules_today.png")
@@ -141,6 +137,21 @@ class ScreenshotTest {
         compose.onNodeWithTag("tab_week").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/schedules_week.png")
+        graph.close()
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xhdpi")
+    fun schedulesExportFailed() {
+        val (graph, _) = demoGraph()
+        val uri = android.net.Uri.parse("content://app.pelletofen.test/export.txt")
+        org.robolectric.Shadows.shadowOf(graph.context.contentResolver).registerOutputStreamSupplier(uri) { throw java.io.FileNotFoundException() }
+        val vm = graph.schedulesViewModel()
+        compose.setContent { PelletTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) { app.pelletofen.ui.schedule.SchedulesScreen({ _, _ -> }, vm) } }
+        vm.export(uri, app.pelletofen.ui.schedule.ExportFormat.TEXT)
+        compose.waitReal { compose.onAllNodesWithText("Export fehlgeschlagen.").fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onRoot().captureRoboImage("screenshots/schedules_export_failed.png")
         graph.close()
     }
 
