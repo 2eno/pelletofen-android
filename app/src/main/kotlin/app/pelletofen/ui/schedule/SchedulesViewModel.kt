@@ -81,6 +81,9 @@ data class SchedulesUi(
 
 enum class ExportFormat { HOME_ASSISTANT, TEXT }
 
+/** Result of an export, shown as a snackbar message. */
+enum class ExportResult { SAVED, FAILED }
+
 @HiltViewModel
 class SchedulesViewModel @Inject constructor(
     private val repository: StoveRepository,
@@ -124,6 +127,9 @@ class SchedulesViewModel @Inject constructor(
     private val _permissions = MutableStateFlow(permissions())
     val permissionState: StateFlow<PermissionState> = _permissions.asStateFlow()
 
+    private val _exportResult = MutableStateFlow<ExportResult?>(null)
+    val exportResult: StateFlow<ExportResult?> = _exportResult.asStateFlow()
+
     data class PermissionState(val exactAlarms: Boolean, val notifications: Boolean, val batteryUnrestricted: Boolean)
 
     private fun permissions() = PermissionState(
@@ -135,6 +141,10 @@ class SchedulesViewModel @Inject constructor(
     fun refreshPermissions() {
         _permissions.value = permissions()
         changed()
+    }
+
+    fun dismissExportResult() {
+        _exportResult.value = null
     }
 
     private fun key(): String? = repository.state.selectedKey
@@ -195,13 +205,15 @@ class SchedulesViewModel @Inject constructor(
     fun export(uri: Uri, format: ExportFormat) {
         val set = state.value.set
         viewModelScope.launch {
-            val text = when (format) {
-                ExportFormat.HOME_ASSISTANT -> RuleExport.homeAssistantYaml(set)
-                ExportFormat.TEXT -> RuleExport.text(set, RuleExport::hubitatLabel)
-            }
-            withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }
-            }
+            _exportResult.value = runCatching {
+                val text = when (format) {
+                    ExportFormat.HOME_ASSISTANT -> RuleExport.homeAssistantYaml(set)
+                    ExportFormat.TEXT -> RuleExport.text(set, RuleExport::hubitatLabel)
+                }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                }
+            }.fold({ ExportResult.SAVED }, { ExportResult.FAILED })
         }
     }
 
