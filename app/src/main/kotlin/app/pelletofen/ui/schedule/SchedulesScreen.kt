@@ -83,6 +83,7 @@ import app.pelletofen.core.schedule.ScheduleAction
 import app.pelletofen.data.db.ExecutionLogEntity
 import app.pelletofen.ui.components.StoveTopBar
 import app.pelletofen.ui.components.Times
+import app.pelletofen.ui.stove.ExportResult
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -138,7 +139,7 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
     LaunchedEffect(exportResult) {
         exportResult?.let {
             snackbar.showSnackbar(if (it == ExportResult.SAVED) saved else failed)
-            viewModel.dismissExportResult()
+            viewModel.clearExportResult()
         }
     }
 

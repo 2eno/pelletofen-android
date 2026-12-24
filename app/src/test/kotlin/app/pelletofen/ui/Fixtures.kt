@@ -1,5 +1,7 @@
 package app.pelletofen.ui
 
+import androidx.work.testing.WorkManagerTestInitHelper
+import app.pelletofen.TestGraph
 import app.pelletofen.core.backend.StoveDevice
 import app.pelletofen.core.command.CommandPlanner
 import app.pelletofen.core.command.StoveCommand
@@ -8,6 +10,9 @@ import app.pelletofen.core.register.StoveReading
 import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.repo.Session
 import app.pelletofen.data.repo.StoveUiState
+import app.pelletofen.ui.schedule.SchedulesViewModel
+import app.pelletofen.work.AlarmScheduler
+import app.pelletofen.work.WorkScheduler
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneOffset
@@ -45,4 +50,15 @@ object Fixtures {
     )
 
     fun bd(v: Int) = BigDecimal(v)
+}
+
+/** ViewModel of the schedules screen on top of a [TestGraph]. */
+fun TestGraph.schedulesViewModel(): SchedulesViewModel {
+    WorkManagerTestInitHelper.initializeTestWorkManager(context)
+    return SchedulesViewModel(
+        repository, schedules, settings, db,
+        AlarmScheduler(context, schedules, settings, db, clock, log),
+        WorkScheduler(context, settings, schedules, scope),
+        notifier, clock, context,
+    )
 }

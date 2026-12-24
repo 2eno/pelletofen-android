@@ -24,6 +24,7 @@ import app.pelletofen.data.schedule.ScheduleRepository
 import app.pelletofen.data.settings.AppSettings
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.notify.Notifier
+import app.pelletofen.ui.stove.ExportResult
 import app.pelletofen.work.AlarmScheduler
 import app.pelletofen.work.WorkScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -80,9 +81,6 @@ data class SchedulesUi(
 }
 
 enum class ExportFormat { HOME_ASSISTANT, TEXT }
-
-/** Result of an export, shown as a snackbar message. */
-enum class ExportResult { SAVED, FAILED }
 
 @HiltViewModel
 class SchedulesViewModel @Inject constructor(
@@ -143,7 +141,7 @@ class SchedulesViewModel @Inject constructor(
         changed()
     }
 
-    fun dismissExportResult() {
+    fun clearExportResult() {
         _exportResult.value = null
     }
 
