@@ -60,10 +60,14 @@ class DemoStoveTest {
         val v = view(t0)
         assertEquals(0, BigDecimal(6).compareTo(v.reading.value("clock_hour_set")))
         assertEquals(0, BigDecimal(2026).compareTo(v.reading.value("calendar_year_set")))
-        send(t0, StoveCommand.SetClock(LocalDateTime.of(2026, 12, 1, 8, 30)))
+        val sync = StoveCommand.SetClock(LocalDateTime.of(2026, 12, 1, 8, 30))
+        assertEquals(false, CommandPlanner.isConfirmed(sync, v))
+        send(t0, sync)
         val after = view(t0.plusSeconds(60))
         assertEquals(0, BigDecimal(8).compareTo(after.reading.value("clock_hour_set")))
         assertEquals(0, BigDecimal(31).compareTo(after.reading.value("clock_minute_set")))
+        assertEquals(true, CommandPlanner.isConfirmed(sync, view(t0.plusSeconds(4))))
+        assertEquals(true, CommandPlanner.isConfirmed(sync, view(t0.plusSeconds(90))))
     }
 
     @Test fun alarmBlocksSwitchingOn() {

@@ -55,6 +55,11 @@ class CommandRejected(val reason: Reason, message: String, cause: Throwable? = n
  * register map allows it in the current state.
  */
 object CommandPlanner {
+    private const val CLOCK_HOUR = "clock_hour_set"
+    private const val CLOCK_MINUTE = "clock_minute_set"
+    private const val CLOCK_TOLERANCE_MINUTES = 2L
+    private const val MINUTES_PER_DAY = 24 * 60
+
     fun plan(view: StoveView, command: StoveCommand): List<RegisterWrite> = when (command) {
         StoveCommand.TurnOn -> {
             requireOnOff(view)
@@ -95,8 +100,8 @@ object CommandPlanner {
         is StoveCommand.SetClock -> {
             val dt = command.dateTime
             val values = linkedMapOf(
-                "clock_hour_set" to dt.hour,
-                "clock_minute_set" to dt.minute,
+                CLOCK_HOUR to dt.hour,
+                CLOCK_MINUTE to dt.minute,
                 "calendar_day_set" to dt.dayOfMonth,
                 "calendar_month_set" to dt.monthValue,
                 "calendar_year_set" to dt.year,
@@ -119,10 +124,23 @@ object CommandPlanner {
         StoveCommand.TurnOff -> view.state in setOf(StoveState.SHUTTING_DOWN, StoveState.OFF)
         is StoveCommand.SetValue -> view.reading.value(command.key)?.compareTo(command.value) == 0
         is StoveCommand.SetValues -> command.values.all { isConfirmed(it, view) }
-        is StoveCommand.SetClock -> {
-            val hour = view.reading.value("clock_hour_set")
-            hour == null || hour.toInt() == command.dateTime.hour || hour.toInt() == command.dateTime.plusMinutes(2).hour
+        is StoveCommand.SetClock -> isClockConfirmed(command.dateTime, view)
+    }
+
+    /**
+     * The stove clock may be up to [CLOCK_TOLERANCE_MINUTES] ahead of [commanded], because it keeps running until it is read.
+     * A clock register that is in the map but has no value in the reading never confirms.
+     */
+    private fun isClockConfirmed(commanded: LocalDateTime, view: StoveView): Boolean {
+        val map = view.reading.map
+        if (map[CLOCK_HOUR] == null) return true
+        val hour = view.reading.value(CLOCK_HOUR)?.toInt() ?: return false
+        if (map[CLOCK_MINUTE] == null) {
+            return hour == commanded.hour || hour == commanded.plusMinutes(CLOCK_TOLERANCE_MINUTES).hour
         }
+        val minute = view.reading.value(CLOCK_MINUTE)?.toInt() ?: return false
+        val ahead = (hour * 60 + minute) - (commanded.hour * 60 + commanded.minute)
+        return ahead.mod(MINUTES_PER_DAY) <= CLOCK_TOLERANCE_MINUTES
     }
 
     private fun requireOnOff(view: StoveView) {
