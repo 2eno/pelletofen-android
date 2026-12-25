@@ -34,6 +34,7 @@
     <string name="error_protocol">Unexpected cloud response: %1$s</string>
     <string name="reject_alarm">Not possible: the stove reports an alarm.</string>
     <string name="reject_state">Not allowed in the current operating state.</string>
+    <string name="reject_eeprom_limit">Daily limit for automatic setpoint changes reached, value not set.</string>
     <string name="reject_range">Value outside the allowed range.</string>
     <string name="reject_step">Value does not match the step size.</string>
     <string name="reject_expert">Only possible in expert view with confirmation.</string>

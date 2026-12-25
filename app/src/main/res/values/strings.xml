@@ -44,6 +44,7 @@
     <string name="error_protocol">Unerwartete Antwort der Cloud: %1$s</string>
     <string name="reject_alarm">Nicht möglich: Am Ofen steht ein Alarm an.</string>
     <string name="reject_state">Im aktuellen Betriebszustand nicht erlaubt.</string>
+    <string name="reject_eeprom_limit">Tageslimit für automatische Sollwert-Änderungen erreicht, Wert nicht gesetzt.</string>
     <string name="reject_range">Wert außerhalb des erlaubten Bereichs.</string>
     <string name="reject_step">Wert passt nicht zur Schrittweite.</string>
     <string name="reject_expert">Nur in der Expertenansicht mit Bestätigung möglich.</string>

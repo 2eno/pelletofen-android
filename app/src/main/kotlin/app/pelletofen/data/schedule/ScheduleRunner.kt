@@ -207,12 +207,14 @@ class ScheduleRunner @Inject constructor(
 
     private suspend fun execute(deviceKey: String, row: ExecutionLogEntity, actions: List<ScheduleAction>): ExecResult {
         val attempts = row.attempts + 1
-        suspend fun finish(result: ExecResult, message: String?): ExecResult {
+
+        // [notice]: text for the notification, if it differs from the (English) log message
+        suspend fun finish(result: ExecResult, message: String?, notice: String? = message): ExecResult {
             val final = if (result == ExecResult.RETRY && attempts >= MAX_ATTEMPTS) ExecResult.FAILED else result
             db.log().update(row.copy(result = final.name, message = message, attempts = attempts, executedAt = clock.millis()))
             log.i("schedule ${row.occurrenceKey}: $final ${message ?: ""}")
             if (final in setOf(ExecResult.FAILED, ExecResult.UNCONFIRMED, ExecResult.PARTIAL, ExecResult.PAUSED_ALARM)) {
-                notifyFailure(row.profileName, message, final == ExecResult.PAUSED_ALARM)
+                notifyFailure(row.profileName, notice, final == ExecResult.PAUSED_ALARM)
             }
             return final
         }
@@ -232,14 +234,17 @@ class ScheduleRunner @Inject constructor(
         val targets = ScheduleTargets.resolve(view.reading.map, view.reading)
         val outcomes = ArrayList<ExecResult>()
         val messages = ArrayList<String>()
+        var limitMessage: String? = null
 
         // 1. setpoints (only those that differ) in one write request
         val values = valueCommands(actions, view, targets, outcomes, messages)
         if (values.isNotEmpty()) {
             val command = if (values.size == 1) values.single() else StoveCommand.SetValues(values)
-            val (result, message) = outcome(stoves.execute(command, CommandSource.SCHEDULE, deviceKey))
+            val executed = stoves.execute(command, CommandSource.SCHEDULE, deviceKey)
+            val (result, message) = outcome(executed)
             outcomes += result
             message?.let { messages += it }
+            limitMessage = eepromLimitMessage(executed)
         }
 
         // 2. on/off, only if the current state allows it
@@ -262,7 +267,8 @@ class ScheduleRunner @Inject constructor(
                 }
             }
         }
-        return finish(combine(outcomes), messages.joinToString("; ").ifBlank { null })
+        val notices = messages.map { if (it == limitMessage) context.getString(R.string.reject_eeprom_limit) else it }
+        return finish(combine(outcomes), messages.joinToString("; ").ifBlank { null }, notices.joinToString("; ").ifBlank { null })
     }
 
     /** Log message if the register map does not name the value for switching on or off, else null. */
@@ -323,11 +329,17 @@ class ScheduleRunner @Inject constructor(
         is CommandResult.Rejected -> when (result.reason.reason) {
             CommandRejected.Reason.ALARM_ACTIVE -> ExecResult.PAUSED_ALARM
             CommandRejected.Reason.NOT_ALLOWED_IN_STATE -> ExecResult.SKIPPED
+            // the user has to know that the value was not set; FAILED is not attempted again
+            CommandRejected.Reason.EEPROM_LIMIT -> ExecResult.FAILED
             else -> ExecResult.FAILED
         } to result.reason.message
         // nothing was confirmed: the next attempt reads first and only sends what is still missing
         is CommandResult.Failed -> ExecResult.RETRY to describe(result.error)
     }
+
+    /** Log message if the EEPROM daily limit blocked the write, else null. */
+    private fun eepromLimitMessage(result: CommandResult): String? =
+        (result as? CommandResult.Rejected)?.reason?.takeIf { it.reason == CommandRejected.Reason.EEPROM_LIMIT }?.message
 
     private fun combine(outcomes: List<ExecResult>): ExecResult = when {
         outcomes.isEmpty() -> ExecResult.SKIPPED

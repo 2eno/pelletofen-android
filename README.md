@@ -141,6 +141,7 @@ Benachrichtigung je Ofen und Durchlauf mit Anzahl sowie Profil und Zeit des letz
   werden nicht erneut geschrieben.
 - **EEPROM-Schutz:** Register ab Offset 0x8000 liegen im EEPROM der Steuerung. Automatische
   Schreibvorgänge sind pro Ofen und Tag begrenzt (Standard 20, wie in der Home-Assistant-Integration).
+  Blockiert das Limit eine Zeitplan-Aktion, gilt sie als fehlgeschlagen und es kommt eine Benachrichtigung.
   Mehrere Sollwerte eines Zeitplaneintrags gehen in einer Anfrage hinaus.
 - **Polling serialisiert:** Es läuft immer nur eine Cloud-Anfrage gleichzeitig, gleichzeitige
   Aktualisierungen teilen sich eine Leseanfrage.
@@ -189,7 +190,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 249 Tests im Kern,
-50 Cloud-Tests (MockWebServer), 230 App-Tests.
+50 Cloud-Tests (MockWebServer), 231 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
