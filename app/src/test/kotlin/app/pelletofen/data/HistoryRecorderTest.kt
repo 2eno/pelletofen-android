@@ -59,9 +59,38 @@ class HistoryRecorderTest {
     }
 
     @Test fun olderSampleThanStoredIsIgnored() = runBlocking<Unit> {
+        clock.advance(Duration.ofSeconds(600))
         graph.history.onReading(device, viewAt(600))
         graph.history.onReading(device, viewAt(0))
         assertEquals(listOf(Fixtures.t0.plusSeconds(600)), rows().map { it.timestamp })
+    }
+
+    @Test fun readingIsStoredAfterClockIsSetBack() = runBlocking<Unit> {
+        graph.history.onReading(device, viewAt(0))
+        clock.advance(Duration.ofHours(-1))
+        graph.history.onReading(device, viewAt(-3600))
+        assertEquals(listOf(Fixtures.t0.minusSeconds(3600), Fixtures.t0), rows().map { it.timestamp })
+    }
+
+    @Test fun minimumIntervalAppliesWhileClockRepeatsRecordedHour() = runBlocking<Unit> {
+        for (second in 0L..3600L step 60) {
+            clock.now = Fixtures.t0.plusSeconds(second)
+            graph.history.onReading(device, viewAt(second))
+        }
+        assertEquals(61, rows().size)
+        // The clock goes back by 1 h; readings arrive every 30 s, every second one is far enough apart.
+        for (second in 10L..3580L step 30) {
+            clock.now = Fixtures.t0.plusSeconds(second)
+            graph.history.onReading(device, viewAt(second))
+        }
+        assertEquals(61 + 60, rows().size)
+    }
+
+    @Test fun duplicateSampleIsIgnoredAfterClockIsSetBack() = runBlocking<Unit> {
+        graph.history.onReading(device, viewAt(0))
+        clock.advance(Duration.ofHours(-1))
+        graph.history.onReading(device, viewAt(0))
+        assertEquals(1, rows().size)
     }
 
     @Test fun devicesAreRecordedSeparately() = runBlocking<Unit> {

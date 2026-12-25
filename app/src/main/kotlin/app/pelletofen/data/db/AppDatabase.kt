@@ -74,8 +74,9 @@ interface MeasurementDao {
     @Query("SELECT * FROM measurement WHERE deviceKey = :deviceKey AND timestamp >= :from ORDER BY timestamp")
     suspend fun since(deviceKey: String, from: Long): List<MeasurementEntity>
 
-    @Query("SELECT MAX(timestamp) FROM measurement WHERE deviceKey = :deviceKey")
-    suspend fun latestTimestamp(deviceKey: String): Long?
+    /** Timestamp of the row inserted last; not the highest one if the system clock was set back. */
+    @Query("SELECT timestamp FROM measurement WHERE deviceKey = :deviceKey ORDER BY id DESC LIMIT 1")
+    suspend fun lastRecordedTimestamp(deviceKey: String): Long?
 
     @Query("DELETE FROM measurement WHERE timestamp < :before")
     suspend fun deleteOlderThan(before: Long)
