@@ -188,6 +188,11 @@
     <string name="notify_schedule_failed_text">Profile “%1$s”: %2$s</string>
     <string name="notify_schedule_paused_title">Schedule paused because of an alarm</string>
     <string name="notify_schedule_paused_text">Profile “%1$s” was not executed because the stove reports an alarm: %2$s</string>
+    <string name="notify_schedule_missed_title">Schedule missed: %1$s</string>
+    <plurals name="notify_schedule_missed_text">
+        <item quantity="one">%1$d entry was not executed: profile “%2$s”, %3$s. Please check the state of the stove.</item>
+        <item quantity="other">%1$d entries were not executed, most recently profile “%2$s”, %3$s. Please check the state of the stove.</item>
+    </plurals>
     <string name="more_actions">More actions</string>
     <string name="tab_profiles">Profiles</string>
     <string name="tab_week">Week</string>

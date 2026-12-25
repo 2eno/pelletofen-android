@@ -28,6 +28,8 @@ import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -79,18 +81,18 @@ class ScheduleRunner @Inject constructor(
         var executed = 0
         var retry = false
         val demo = settings.current().demoMode
-        val devices = db.devices().all(demo).map { it.key }.toSet()
+        val devices = db.devices().all(demo).associate { it.key to it.name }
         // all devices of the session: the checkpoint is kept even without profiles, so actions of a
         // newly created profile that were missed while the phone was off are logged as missed
-        for (deviceKey in devices) {
-            val r = runDevice(deviceKey)
+        for ((deviceKey, name) in devices) {
+            val r = runDevice(deviceKey, name)
             executed += r.executed
             retry = retry || r.retryPending
         }
         RunReport(executed, retry)
     }
 
-    private suspend fun runDevice(deviceKey: String): RunReport {
+    private suspend fun runDevice(deviceKey: String, deviceName: String): RunReport {
         val s = settings.current()
         val now = clock.instant()
         val window = Duration.ofMinutes(s.catchUpMinutes.coerceAtLeast(MIN_WINDOW_MINUTES).toLong())
@@ -125,6 +127,7 @@ class ScheduleRunner @Inject constructor(
         val plan = CatchUpPlanner.plan(due, now, window)
         plan.missed.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.MISSED, null) }
         plan.superseded.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.SUPERSEDED, null) }
+        notifyMissed(deviceKey, deviceName, plan.missed)
 
         var executed = 0
         var retryPending = false
@@ -347,6 +350,18 @@ class ScheduleRunner @Inject constructor(
         val title = context.getString(if (alarm) R.string.notify_schedule_paused_title else R.string.notify_schedule_failed_title)
         val text = context.getString(if (alarm) R.string.notify_schedule_paused_text else R.string.notify_schedule_failed_text, profile, message ?: "")
         notifier.notify(NotificationType.SCHEDULE_FAILED, title, text, tag = "schedule", openSchedules = true)
+    }
+
+    /** One summary per stove and run. Its own tag keeps it from replacing a failure notification. */
+    private suspend fun notifyMissed(deviceKey: String, deviceName: String, missed: List<Occurrence>) {
+        val latest = missed.maxByOrNull { it.instant } ?: return
+        val resources = context.resources
+        val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+            .withLocale(resources.configuration.locales[0])
+            .format(latest.instant.atZone(clock.zone))
+        val title = context.getString(R.string.notify_schedule_missed_title, deviceName)
+        val text = resources.getQuantityString(R.plurals.notify_schedule_missed_text, missed.size, missed.size, latest.profile.name, time)
+        notifier.notify(NotificationType.SCHEDULE_FAILED, title, text, tag = "schedule_missed/$deviceKey", openSchedules = true)
     }
 
     /** The view after a schedule run (for tests and the UI). */

@@ -98,7 +98,9 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 
 **Benachrichtigungen** mit eigenem Kanal je Typ, einzeln abschaltbar: Alarm (Klartext aus
 `enc_val`), Zündung fehlgeschlagen, Pellets knapp/leer, Ofen offline, Zeitplan fehlgeschlagen oder
-wegen Alarm pausiert. Jeder Zustand wird nur einmal gemeldet.
+wegen Alarm pausiert. Jeder Zustand wird nur einmal gemeldet. Verpasste Zeitplan-Einträge (Handy aus
+oder offline, Nachholfenster vorbei) meldet der Kanal „Zeitplan fehlgeschlagen“ gesammelt: eine
+Benachrichtigung je Ofen und Durchlauf mit Anzahl sowie Profil und Zeit des letzten Eintrags.
 
 **Weiteres**
 - Home-Screen-Widget (Glance) mit Status, Wassertemperatur, Aktualisieren und Ein/Aus. Ein/Aus öffnet
@@ -185,7 +187,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 244 Tests im Kern,
-50 Cloud-Tests (MockWebServer), 225 App-Tests.
+50 Cloud-Tests (MockWebServer), 230 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
