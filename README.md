@@ -185,7 +185,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 244 Tests im Kern,
-50 Cloud-Tests (MockWebServer), 214 App-Tests.
+50 Cloud-Tests (MockWebServer), 225 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
@@ -193,7 +193,7 @@ Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 
 | Wertumrechnung | Maske, BCD bei `is_hex`, Rundung, Vorzeichen, 0x8000 = unbekannt, Grenzen, Rohwert-Grenzen |
 | Zeitpläne | Wochentage, Zeitzonen, Sommerzeit (Lücke und doppelte Stunde), Ausnahmen, Nachholen, Gültigkeit, Konflikte, Export |
 | Cloud (MockWebServer) | Signup, Login, Pflicht-Header, falsches Passwort, 401 und Refresh, Ablauf, Fallback-Login, asynchrones Lesen mit „waiting“, Ofen antwortet nicht, Schreiben genau einmal, fehlendes „Cmd“, Netzwerkfehler (nach angenommenem Schreiben: „nicht bestätigt“), leere oder Nicht-JSON-Antworten (z. B. HTML-Fehlerseite), Fehlertext des Servers |
-| App-Integration | Login bis Lesen, serialisiertes Polling, Bestätigung, Grenzen, EEPROM-Limit, Offline, Logout, Zeitplan-Engine (pünktlich, keine Doppelausführung, Alarm, verpasst, Nachholen, Wiederholung, Pause), Benachrichtigungen, mehrere Öfen, Verlauf |
+| App-Integration | Login bis Lesen, serialisiertes Polling, Bestätigung, Grenzen, EEPROM-Limit, Offline, Logout, Zeitplan-Engine (pünktlich, keine Doppelausführung, Alarm, verpasst, Nachholen, Wiederholung, Pause), Benachrichtigungen, mehrere Öfen, Verlauf, neue Registerkarte bei geänderter Karten-ID |
 | Compose-UI | Dashboard (Bestätigung, Sollwert erst bei „Übernehmen“, Grenzen, Alarm, Offline, °F), Zeitpläne „Heute“ (Tagesblöcke, Ergebnis, Antippen), Zeitplan-Editor (Grenzen, Wochentage, Konflikte, Alarm gestellt, Modus nur mit Expertenansicht und Bestätigung), Ofen-Einstellungen (Schutzstufen, Experten-Dialog, Uhr) |
 | App-Start | echte App mit Hilt auf API 36 und 37: Demo starten, Ein/Aus, Ofen wechseln, Zeitpläne anlegen, alle Seiten, Expertenansicht, Neuaufbau der Activity, Abmelden und erneut Demo; Hintergrund-Ausnahmen lassen den Test scheitern |
 | Datenbank | Migration Version 1 → 2 behält Verlauf und Zeitpläne |
