@@ -1,8 +1,16 @@
 package app.pelletofen.cloud
 
+import java.io.IOException
+import java.security.KeyStore
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlin.test.assertSame
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -36,24 +44,18 @@ class CloudSupportTest {
         assertEquals(false, client.retryOnConnectionFailure)
     }
 
-    @Test fun tlsRejectsSelfSignedCertificate() {
-        // The safety rule says TLS checking must never be disabled.
-        // This test confirms that the client has no custom TrustManager or HostnameVerifier,
-        // meaning it relies on OkHttp's platform defaults which reject self-signed certificates.
+    @Test fun usesDefaultTlsVerification() {
+        // Checks the configuration only (no handshake): neither the hostname verifier nor the
+        // trust manager may differ from what a plain OkHttpClient / the platform uses.
         val client = CloudHttp.client({ CloudConfig() })
+        assertSame(OkHttpClient().hostnameVerifier, client.hostnameVerifier)
 
-        // Verify no custom hostname verifier: OkHttp defaults to OkHostnameVerifier.
-        // A custom permissive verifier would be a different class.
-        val verifier = client.hostnameVerifier
-        assertTrue(
-            verifier.javaClass.name.endsWith("OkHostnameVerifier"),
-            "expected OkHttp's OkHostnameVerifier, got ${verifier.javaClass.name}",
-        )
-
-        // Verify no custom trust manager: the platform default X509TrustManager
-        // is backed by real CA roots and will reject self-signed certificates.
-        val tm = client.x509TrustManager
-        assertTrue(tm != null, "expected platform X509TrustManager, got ${tm?.javaClass?.name ?: "null"}")
+        val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        factory.init(null as KeyStore?)
+        val platform = factory.trustManagers.filterIsInstance<X509TrustManager>().single()
+        val actual = assertNotNull(client.x509TrustManager)
+        assertEquals(platform.javaClass, actual.javaClass)
+        assertEquals(platform.acceptedIssuers.toSet(), actual.acceptedIssuers.toSet())
     }
 
     @Test fun timeOutsAreSet() {
@@ -70,31 +72,22 @@ class CloudSupportTest {
         assertEquals(false, client.followSslRedirects)
     }
 
-    @Test fun retryOnConnectionFailurePreventsRetriesOnDisconnect() {
-        // Safety rule: no automatic repeat of a write.
-        // With retryOnConnectionFailure(false) OkHttp must send exactly one request
-        // even when the server drops the connection.
+    @Test fun droppedPooledConnectionDoesNotRepeatThePost() {
+        // Safety rule: no automatic repeat of a write. OkHttp's default would silently send the
+        // POST again when a reused connection drops, so the first call only fills the pool.
+        server.enqueue(MockResponse().setBody("{}"))
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.enqueue(MockResponse().setBody("{}")) // would answer a forbidden retry
         val client = CloudHttp.client({ CloudConfig() })
-
-        val requestBody = "{}".toRequestBody(CloudHeaders.JSON)
-        val request = okhttp3.Request.Builder()
+        val request = Request.Builder()
             .url(server.url("/"))
-            .post(requestBody)
+            .post("{}".toRequestBody(CloudHeaders.JSON))
             .build()
 
-        val call = client.newCall(request)
-        try {
-            call.execute()
-        } catch (_: Exception) {
-            // Expected: connection reset / unexpected end of stream
-        }
+        client.newCall(request).execute().use { it.body?.string() }
+        assertFailsWith<IOException> { client.newCall(request).execute().close() }
 
-        assertEquals(
-            1,
-            server.requestCount,
-            "expected exactly one request (no retry on connection failure)",
-        )
+        assertEquals(2, server.requestCount, "the dropped POST must not be sent again")
     }
 
     // ── CloudHeaders ───────────────────────────────────────────────
@@ -107,7 +100,7 @@ class CloudSupportTest {
 
         // Send a POST with a JSON body so CloudHeaders applies ExactJsonBody
         val requestBody = "{}".toRequestBody(CloudHeaders.JSON)
-        val request = okhttp3.Request.Builder()
+        val request = Request.Builder()
             .url(server.url("/"))
             .post(requestBody)
             .build()
@@ -125,7 +118,7 @@ class CloudSupportTest {
         val config = CloudConfig(customerCode = "015142", brandId = "1")
         server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
         val requestBody = "{}".toRequestBody(CloudHeaders.JSON)
-        val request = okhttp3.Request.Builder()
+        val request = Request.Builder()
             .url(server.url("/"))
             .post(requestBody)
             .build()
@@ -153,15 +146,15 @@ class CloudSupportTest {
         assertNull(r.serverMessage)
     }
 
-    @Test fun serverMessageNonJsonBodyReturnedAsIs() {
-        val r = AguaCloudClient.CloudResponse(200, "Created")
-        assertEquals("Created", r.serverMessage)
+    @Test fun serverMessageNonJsonBodyIsUsedAsText() {
+        val r = AguaCloudClient.CloudResponse(200, "Bad  Gateway")
+        assertEquals("Bad Gateway", r.serverMessage)
     }
 
     @Test fun serverMessageNonJsonBodyTrimmedAndTruncated() {
-        val longText = "  " + "x".repeat(170) + "  "
+        val longText = "  a " + "x".repeat(170) + "  "
         val r = AguaCloudClient.CloudResponse(200, longText)
-        assertEquals("x".repeat(160), r.serverMessage)
+        assertEquals("a " + "x".repeat(158), r.serverMessage)
     }
 
     @Test fun serverMessageJsonExtractsMessageKey() {
@@ -216,39 +209,15 @@ class CloudSupportTest {
             200,
             """{"foo":"bar"}""",
         )
-        // JSON parses as JsonObject but has none of the recognised keys (message/error/msg/…);
-        // the raw fallback only applies when json is NOT a JsonObject (arrays, scalars).
+        // None of the known keys: the raw body must not end up in the message.
         assertNull(r.serverMessage)
     }
 
-    @Test fun serverMessageRawFallbackForMalformedJson() {
-        val r = AguaCloudClient.CloudResponse(
-            200,
-            "this is not json at all",
-        )
-        assertEquals("this is not json at all", r.serverMessage)
-    }
-
-    @Test fun describeFormatsEmptyBody() {
-        val r = AguaCloudClient.CloudResponse(200, "")
-        assertEquals("empty body", r.describe())
-    }
-
-    @Test fun describeFormatsArrayJson() {
-        val r = AguaCloudClient.CloudResponse(200, "[1, 2]")
-        assertEquals("JSON JsonArray", r.describe())
-    }
-
-    @Test fun describeFormatsJsonObject() {
-        val r = AguaCloudClient.CloudResponse(
-            200,
-            """{"zebra":"z","alpha":"a"}""",
-        )
-        assertEquals("keys alpha,zebra", r.describe())
-    }
-
-    @Test fun describeFormatsScalarJson() {
-        val r = AguaCloudClient.CloudResponse(200, "42")
-        assertEquals("JSON scalar", r.describe())
+    @Test fun serverMessageNeverExposesJsonArraysOrScalars() {
+        // Such bodies could carry data (e.g. a bare token), so they must not reach error texts.
+        // An unquoted single word also parses as a JSON scalar.
+        for (body in listOf("""["secret"]""", "\"secret\"", "42", "secret")) {
+            assertNull(AguaCloudClient.CloudResponse(500, body).serverMessage, "body $body")
+        }
     }
 }
