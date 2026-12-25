@@ -87,6 +87,45 @@ class CommandPlannerTest {
         assertEquals(false, CommandPlanner.isConfirmed(StoveCommand.SetValue("power_set", BigDecimal(4)), view(32895 to 3L)))
     }
 
+    private val hourDef = map["clock_hour_set"]!!
+    private val minuteDef = hourDef.copy(key = "clock_minute_set", offset = 33018, setMin = BigDecimal.ZERO, setMax = BigDecimal(59))
+    private val clockMap = RegisterMap((map.registers + (minuteDef.key to minuteDef)).values)
+
+    /** Is a clock sync to [hour]:[minute] confirmed by a reading with these raw (BCD) words? */
+    private fun clockConfirmed(hour: Int, minute: Int, vararg raw: Pair<Int, Long>, map: RegisterMap = clockMap) = CommandPlanner.isConfirmed(
+        StoveCommand.SetClock(LocalDateTime.of(2026, 12, 1, hour, minute)),
+        StoveView(StoveReading(map, raw.toMap(), Instant.EPOCH)),
+    )
+
+    @Test fun clockSyncIsNotConfirmedWhenOnlyTheHourMatches() {
+        assertEquals(false, clockConfirmed(14, 30, 33017 to 0x14, 33018 to 0x10))
+        assertEquals(false, clockConfirmed(14, 30, 33017 to 0x14, 33018 to 0x50))
+    }
+
+    @Test fun clockSyncIsConfirmedUpToTwoMinutesLater() {
+        assertEquals(false, clockConfirmed(14, 30, 33017 to 0x14, 33018 to 0x29))
+        assertEquals(true, clockConfirmed(14, 30, 33017 to 0x14, 33018 to 0x30))
+        assertEquals(true, clockConfirmed(14, 30, 33017 to 0x14, 33018 to 0x32))
+        assertEquals(false, clockConfirmed(14, 30, 33017 to 0x14, 33018 to 0x33))
+    }
+
+    @Test fun clockSyncIsConfirmedAcrossMidnight() {
+        assertEquals(true, clockConfirmed(23, 59, 33017 to 0x00, 33018 to 0x00))
+        assertEquals(false, clockConfirmed(23, 59, 33017 to 0x00, 33018 to 0x02))
+    }
+
+    @Test fun clockSyncIsNotConfirmedWhenAValueIsMissing() {
+        assertEquals(false, clockConfirmed(14, 30, 33018 to 0x30))
+        assertEquals(false, clockConfirmed(14, 30, 33017 to 0x14))
+        assertEquals(false, clockConfirmed(14, 30, map = map))
+    }
+
+    @Test fun clockSyncWithOnlyAnHourRegisterIsConfirmedByTheHour() {
+        assertEquals(true, clockConfirmed(14, 30, 33017 to 0x14, map = map))
+        assertEquals(true, clockConfirmed(14, 59, 33017 to 0x15, map = map))
+        assertEquals(false, clockConfirmed(14, 30, 33017 to 0x15, map = map))
+    }
+
     @Test fun setValuesInOneRequest() {
         val writes = CommandPlanner.plan(
             view(),
