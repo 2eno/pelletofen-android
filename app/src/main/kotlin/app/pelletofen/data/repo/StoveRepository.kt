@@ -328,7 +328,7 @@ class StoveRepository @Inject constructor(
             val history = db.log().eepromSince(key, clock.millis() - Duration.ofDays(2).toMillis()).map(Instant::ofEpochMilli)
             if (!budget.allows(history, clock.instant(), clock.zone)) {
                 if (source == CommandSource.SCHEDULE) {
-                    val e = CommandRejected(CommandRejected.Reason.NOT_ALLOWED_IN_STATE, "EEPROM daily limit reached")
+                    val e = CommandRejected(CommandRejected.Reason.EEPROM_LIMIT, "EEPROM daily limit reached")
                     return CommandResult.Rejected(e)
                 }
                 overBudget = true

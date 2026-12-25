@@ -41,6 +41,9 @@ class CommandRejected(val reason: Reason, message: String, cause: Throwable? = n
         NOT_SUPPORTED,
         NOT_ALLOWED_IN_STATE,
         ALARM_ACTIVE,
+
+        /** The daily limit for automatic EEPROM writes is used up. */
+        EEPROM_LIMIT,
         NOT_WRITABLE,
         EXPERT_REQUIRED,
         OUT_OF_RANGE,

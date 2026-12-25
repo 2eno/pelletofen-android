@@ -314,6 +314,31 @@ class ScheduleRunnerTest {
         assertTrue(notifications().any { it.extras.getString("android.title") == "Zeitplan-Aktion fehlgeschlagen" })
     }
 
+    @Test fun writeBlockedByEepromLimitFailsAndNotifiesOnce() = runBlocking<Unit> {
+        graph.settings.update { it.copy(eepromDailyLimit = 1) }
+        graph.repository.execute(StoveCommand.SetValue("temp_water_set", BigDecimal(70)), deviceKey = deviceKey, awaitConfirmation = true)
+        assertEquals(1, eepromWrites())
+        addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        at("06:00:10")
+        graph.runner.run()
+        val row = log().single()
+        assertEquals(ExecResult.FAILED.name, row.result, row.message)
+        val posted = notifications().single()
+        assertEquals("Zeitplan-Aktion fehlgeschlagen", posted.extras.getString("android.title"))
+        assertEquals(
+            "Profil „Werktag“: Tageslimit für automatische Sollwert-Änderungen erreicht, Wert nicht gesetzt.",
+            posted.extras.getString("android.text"),
+        )
+        // same tag: a second notification would replace the first one, so remove it before the next run
+        (graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+        at("06:01")
+        assertEquals(0, graph.runner.run().executed)
+        assertEquals(row, log().single())
+        assertTrue(notifications().isEmpty())
+        assertEquals(1, eepromWrites())
+        assertEquals(0, BigDecimal(70).compareTo(view().waterSetpoint?.value))
+    }
+
     @Test fun pausedByUser() = runBlocking<Unit> {
         graph.settings.update { it.copy(schedulesPaused = true) }
         addEntry("06:00", ScheduleAction.Power(true))

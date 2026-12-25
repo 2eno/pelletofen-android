@@ -120,6 +120,7 @@ fun errorText(error: Throwable): String = when (error) {
     is CommandRejected -> when (error.reason) {
         CommandRejected.Reason.ALARM_ACTIVE -> stringResource(R.string.reject_alarm)
         CommandRejected.Reason.NOT_ALLOWED_IN_STATE -> stringResource(R.string.reject_state)
+        CommandRejected.Reason.EEPROM_LIMIT -> stringResource(R.string.reject_eeprom_limit)
         CommandRejected.Reason.OUT_OF_RANGE -> stringResource(R.string.reject_range)
         CommandRejected.Reason.INVALID_STEP -> stringResource(R.string.reject_step)
         CommandRejected.Reason.EXPERT_REQUIRED -> stringResource(R.string.reject_expert)
