@@ -153,6 +153,8 @@ wegen Alarm pausiert. Jeder Zustand wird nur einmal gemeldet.
 - JDK 17 oder neuer (getestet mit 21)
 - Android SDK mit Platform **37.2** (`platforms;android-37.2`) und Build-Tools 37
 - Aktuelles Android Studio oder nur die Kommandozeile. Der Gradle-Wrapper lädt Gradle 9.9.3.
+  Seine Prüfsumme steht als `distributionSha256Sum` in `gradle/wrapper/gradle-wrapper.properties` und muss bei
+  jedem Wechsel der Gradle-Version mitgeändert werden (Wert von <https://gradle.org/release-checksums/>).
 
 Toolchain: AGP 9.5.3, Kotlin 2.4.21 (Built-in Kotlin), KSP 2.3.14, Hilt 2.60.1, Compose BOM
 2026.11.01, compileSdk 37.2, targetSdk 37, minSdk 26.
