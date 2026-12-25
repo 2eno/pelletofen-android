@@ -44,6 +44,12 @@ interface CacheDao {
     @Upsert
     suspend fun saveRegisterMap(entity: RegisterMapEntity)
 
+    @Query("DELETE FROM register_map WHERE deviceKey = :deviceKey")
+    suspend fun deleteRegisterMap(deviceKey: String)
+
+    @Query("DELETE FROM last_reading WHERE deviceKey = :deviceKey")
+    suspend fun deleteLastReading(deviceKey: String)
+
     @Query("DELETE FROM register_map")
     suspend fun clearRegisterMaps()
 

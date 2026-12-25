@@ -48,7 +48,15 @@ data class RegisterMapEntity(
     val idRegistersMap: String?,
     val json: String,
     val fetchedAt: Long,
-)
+) {
+    fun isValidFor(deviceMapId: String?) = isMapValid(idRegistersMap, deviceMapId)
+}
+
+/**
+ * A cached map may only be used if its id is the one the cloud reports for the stove. An unknown
+ * device id (deviceGetInfo failed) does not invalidate the cache.
+ */
+fun isMapValid(cachedMapId: String?, deviceMapId: String?): Boolean = deviceMapId == null || deviceMapId == cachedMapId
 
 /** Last raw buffer per device, so the app and widget show values right after start. */
 @Entity(tableName = "last_reading")

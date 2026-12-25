@@ -122,6 +122,22 @@ class SummaryLoaderTest {
         assertNull(result)
     }
 
+    // ── 3b. cached map belongs to another map id → null, unknown id → used ──
+
+    @Test fun outdatedMapReturnsNull() = runBlocking {
+        populateValid()
+        val device = graph.db.devices().everything().single()
+        graph.db.devices().insert(listOf(device.copy(idRegistersMap = "100")))
+        assertNull(graph.summary.load())
+    }
+
+    @Test fun unknownMapIdKeepsTheSummary() = runBlocking {
+        populateValid()
+        val device = graph.db.devices().everything().single()
+        graph.db.devices().insert(listOf(device.copy(idRegistersMap = null)))
+        assertEquals("Testofen", graph.summary.load()?.name)
+    }
+
     // ── 4. no cached reading → null ─────────────────────────────────────
 
     @Test fun noCachedReadingReturnsNull() = runBlocking {

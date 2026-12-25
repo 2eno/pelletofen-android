@@ -38,7 +38,7 @@ class SummaryLoader @Inject constructor(
         val s = settings.current()
         val devices = db.devices().all(s.demoMode)
         val device = devices.firstOrNull { it.key == s.selectedDeviceKey } ?: devices.firstOrNull() ?: return null
-        val mapEntity = db.cache().registerMap(device.key) ?: return null
+        val mapEntity = db.cache().registerMap(device.key)?.takeIf { it.isValidFor(device.idRegistersMap) } ?: return null
         val last = db.cache().lastReading(device.key) ?: return null
         val map = runCatching { RegisterMapParser.parse(mapEntity.json) }.getOrNull() ?: return null
         val raw = runCatching { Json.decodeFromString<Map<Int, Long>>(last.rawJson) }.getOrNull() ?: return null

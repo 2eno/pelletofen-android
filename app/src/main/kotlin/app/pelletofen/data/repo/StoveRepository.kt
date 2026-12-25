@@ -15,6 +15,7 @@ import app.pelletofen.data.db.DeviceEntity
 import app.pelletofen.data.db.EepromWriteEntity
 import app.pelletofen.data.db.LastReadingEntity
 import app.pelletofen.data.db.RegisterMapEntity
+import app.pelletofen.data.db.isMapValid
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.di.ApplicationScope
 import app.pelletofen.util.DebugLog
@@ -71,7 +72,7 @@ class StoveRepository @Inject constructor(
     private val localMutex = Mutex()
     private var devicesInFlight: Deferred<List<StoveDevice>>? = null
     private val inFlight = HashMap<String, Deferred<StoveView>>()
-    private val maps = java.util.concurrent.ConcurrentHashMap<String, RegisterMap>()
+    private val maps = java.util.concurrent.ConcurrentHashMap<String, CachedMap>()
     private val views = java.util.concurrent.ConcurrentHashMap<String, StoveView>()
     private val commandIds = AtomicLong()
     private var confirmJob: Job? = null
@@ -107,7 +108,7 @@ class StoveRepository @Inject constructor(
             return
         }
         val last = db.cache().lastReading(device.key)
-        if (last != null && views[device.key] == null) {
+        if (last != null && lastView(device.key) == null) {
             val raw: Map<Int, Long> = runCatching { json.decodeFromString<Map<Int, Long>>(last.rawJson) }.getOrDefault(emptyMap())
             views[device.key] = StoveView(StoveReading(map, raw, Instant.ofEpochMilli(last.timestamp)), state.language)
         }
@@ -115,17 +116,40 @@ class StoveRepository @Inject constructor(
     }
 
     private suspend fun cachedMap(device: StoveDevice): RegisterMap? {
-        maps[device.key]?.let { return it }
+        maps[device.key]?.takeIf { it.isValidFor(device) }?.let { return it.map }
         val entity = db.cache().registerMap(device.key) ?: return null
-        return runCatching { RegisterMapParser.parse(entity.json) }.getOrNull()?.also { maps[device.key] = it }
+        if (!entity.isValidFor(device.idRegistersMap)) {
+            dropMap(device)
+            return null
+        }
+        val parsed = runCatching { RegisterMapParser.parse(entity.json) }.getOrNull() ?: return null
+        // keep a valid map stored in the meantime: views are bound to the map instance
+        return maps.compute(device.key) { _, known ->
+            known?.takeIf { it.isValidFor(device) } ?: CachedMap(entity.idRegistersMap, parsed)
+        }?.map
     }
+
+    /**
+     * Forgets a map with another id than the stove's. The last reading goes with it: its buffer
+     * must not be decoded with the new map.
+     */
+    private suspend fun dropMap(device: StoveDevice) {
+        maps.remove(device.key)
+        views.remove(device.key)
+        db.cache().deleteRegisterMap(device.key)
+        db.cache().deleteLastReading(device.key)
+        log.i("register map id of ${device.name} changed, cached map discarded")
+    }
+
+    /** The map in memory if its id still matches the device list. */
+    private fun currentMap(deviceKey: String): RegisterMap? = maps[deviceKey]?.takeIf { it.isValidFor(device(deviceKey)) }?.map
 
     private fun publish(deviceKey: String) {
         if (state.selectedKey != deviceKey) return
-        val view = views[deviceKey]
+        val view = lastView(deviceKey)
         _state.update {
             it.copy(
-                map = maps[deviceKey],
+                map = currentMap(deviceKey),
                 reading = view?.reading,
                 view = view?.let { v -> StoveView(v.reading, it.language) },
                 lastSuccess = view?.reading?.timestamp,
@@ -152,17 +176,22 @@ class StoveRepository @Inject constructor(
         _state.update { it.copy(loadingDevices = true) }
         try {
             val demo = settings.current().demoMode
-            val devices = backendMutex.withLock { backends.backend().devices() }
-            devices.forEach { Redactor.know(it.id, it.idDevice, it.serial, it.mac, it.idRegistersMap) }
-            localMutex.withLock {
-                db.devices().replace(demo, devices.mapIndexed { i, d -> DeviceEntity.of(d, demo, i) })
-                val current = state.selectedKey ?: settings.current().selectedDeviceKey
-                val selected = devices.firstOrNull { it.key == current } ?: devices.firstOrNull()
-                _state.update { it.copy(devices = devices, selectedKey = selected?.key, session = backends.session(), error = null) }
-                selected?.let {
-                    settings.update { s -> s.copy(selectedDeviceKey = it.key) }
-                    restoreCached(it)
+            // published before the lock is released: a waiting write must already see a changed map id
+            val devices = backendMutex.withLock {
+                val loaded = backends.backend().devices()
+                loaded.forEach { Redactor.know(it.id, it.idDevice, it.serial, it.mac, it.idRegistersMap) }
+                localMutex.withLock {
+                    db.devices().replace(demo, loaded.mapIndexed { i, d -> DeviceEntity.of(d, demo, i) })
+                    loaded.forEach { cachedMap(it) } // discards maps whose id changed, also of stoves not selected
+                    val current = state.selectedKey ?: settings.current().selectedDeviceKey
+                    val selected = loaded.firstOrNull { it.key == current } ?: loaded.firstOrNull()
+                    _state.update { it.copy(devices = loaded, selectedKey = selected?.key, session = backends.session(), error = null) }
+                    selected?.let {
+                        settings.update { s -> s.copy(selectedDeviceKey = it.key) }
+                        restoreCached(it)
+                    }
                 }
+                loaded
             }
             log.i("devices loaded: ${devices.size}")
             return devices
@@ -185,10 +214,13 @@ class StoveRepository @Inject constructor(
     /** Register map of a device: memory, local cache, then cloud. */
     suspend fun registerMap(device: StoveDevice, forceReload: Boolean = false): RegisterMap {
         if (!forceReload) cachedMap(device)?.let { return it }
-        val loaded = backendMutex.withLock { backends.backend().registerMap(device) }
-        db.cache().saveRegisterMap(RegisterMapEntity(device.key, loaded.idRegistersMap, loaded.registersJson, clock.millis()))
-        maps[device.key] = loaded.map
-        views.remove(device.key)
+        val loaded = backendMutex.withLock {
+            backends.backend().registerMap(device).also {
+                db.cache().saveRegisterMap(RegisterMapEntity(device.key, it.idRegistersMap, it.registersJson, clock.millis()))
+                maps[device.key] = CachedMap(it.idRegistersMap, it.map)
+                views.remove(device.key)
+            }
+        }
         log.i("register map loaded for ${device.name}: ${loaded.map.size} registers")
         publish(device.key)
         return loaded.map
@@ -205,12 +237,13 @@ class StoveRepository @Inject constructor(
 
     /** Last view of a device if it is not older than [maxAge], otherwise a fresh read. */
     suspend fun freshView(deviceKey: String, maxAge: Duration): StoveView {
-        val v = views[deviceKey]
+        val v = lastView(deviceKey)
         if (v != null && Duration.between(v.reading.timestamp, clock.instant()) <= maxAge) return v
         return refresh(deviceKey)
     }
 
-    fun lastView(deviceKey: String): StoveView? = views[deviceKey]
+    /** The last view, unless it was decoded with a register map that is no longer valid. */
+    fun lastView(deviceKey: String): StoveView? = views[deviceKey]?.takeIf { it.reading.map === currentMap(deviceKey) }
 
     /**
      * A read that starts after this call. A read already in flight may have started before the
@@ -225,8 +258,10 @@ class StoveRepository @Inject constructor(
         val device = deviceOrLoad(key) ?: throw StoveException.Protocol("unknown device $key")
         if (state.selectedKey == key) _state.update { it.copy(refreshing = true) }
         try {
-            val map = registerMap(device)
+            var map = registerMap(device)
             val raw = backendMutex.withLock { backends.backend().readBuffer(device) }
+            // the device list may have reported another map id during the read
+            device(key)?.takeIf { it.idRegistersMap != device.idRegistersMap }?.let { map = registerMap(it) }
             val now = clock.instant()
             val view = StoveView(StoveReading(map, raw, now), settings.current().language)
             views[key] = view
@@ -302,7 +337,11 @@ class StoveRepository @Inject constructor(
         }
         log.i("write ${writes.joinToString { it.key }} [$source]")
         try {
-            backendMutex.withLock { backends.backend().write(device, writes) }
+            backendMutex.withLock {
+                // planned with a map that was replaced in the meantime: offsets may be wrong, send nothing
+                if (view.reading.map !== currentMap(key)) throw StoveException.Protocol("register map changed, nothing sent")
+                backends.backend().write(device, writes)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -354,6 +393,11 @@ class StoveRepository @Inject constructor(
         is IOException -> StoveException.Network(e)
         else -> StoveException.Protocol(e.message ?: e.javaClass.simpleName)
     }
+}
+
+/** A register map in memory with the id it was loaded for. */
+private class CachedMap(val idRegistersMap: String?, val map: RegisterMap) {
+    fun isValidFor(device: StoveDevice?) = isMapValid(idRegistersMap, device?.idRegistersMap)
 }
 
 /** Waiting times of the command confirmation (shorter in tests). */
