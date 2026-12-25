@@ -207,6 +207,11 @@
     <string name="notify_schedule_failed_text">Profil „%1$s“: %2$s</string>
     <string name="notify_schedule_paused_title">Zeitplan pausiert wegen Alarm</string>
     <string name="notify_schedule_paused_text">Profil „%1$s“ wurde nicht ausgeführt, weil am Ofen ein Alarm ansteht: %2$s</string>
+    <string name="notify_schedule_missed_title">Zeitplan verpasst: %1$s</string>
+    <plurals name="notify_schedule_missed_text">
+        <item quantity="one">%1$d Eintrag wurde nicht ausgeführt: Profil „%2$s“, %3$s. Bitte den Zustand des Ofens prüfen.</item>
+        <item quantity="other">%1$d Einträge wurden nicht ausgeführt, zuletzt Profil „%2$s“, %3$s. Bitte den Zustand des Ofens prüfen.</item>
+    </plurals>
     <!-- Schedules -->
     <string name="more_actions">Weitere Aktionen</string>
     <string name="tab_profiles">Profile</string>

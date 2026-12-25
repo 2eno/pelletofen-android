@@ -2,9 +2,11 @@ package app.pelletofen.schedule
 
 import android.Manifest
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.pelletofen.MainActivity
 import app.pelletofen.MutableClock
 import app.pelletofen.TestGraph
 import app.pelletofen.core.backend.StoveDevice
@@ -91,7 +93,9 @@ class ScheduleRunnerTest {
 
     private suspend fun view() = graph.repository.refresh(deviceKey)
 
-    private fun notifications() = shadowOf(graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
+    private fun notificationManager() = graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    private fun notifications() = shadowOf(notificationManager()).allNotifications
 
     @Test fun executesOnTimeAndOnlyOnce() = runBlocking<Unit> {
         addEntry("06:00", ScheduleAction.Power(true), ScheduleAction.WaterSetpoint(BigDecimal(70)), ScheduleAction.PowerLevel(BigDecimal(4)))
@@ -201,6 +205,76 @@ class ScheduleRunnerTest {
         graph.runner.run()
         assertEquals(ExecResult.MISSED.name, log().single().result)
         assertEquals(StoveState.OFF, view().state)
+    }
+
+    private fun missedNotifications() = notifications().filter { it.extras.getString("android.title") == "Zeitplan verpasst: Demo-Ofen" }
+
+    private fun Notification.text() = extras.getCharSequence("android.text").toString()
+
+    @Test fun missedOffIsNotifiedOnceAndNotExecuted() = runBlocking<Unit> {
+        graph.repository.execute(StoveCommand.TurnOn, deviceKey = deviceKey, awaitConfirmation = true)
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        addEntry("06:00", ScheduleAction.Power(false))
+        at("06:45")
+        assertEquals(0, graph.runner.run().executed)
+        assertEquals(ExecResult.MISSED.name, log().single().result)
+        assertTrue(view().state.isRunning)
+        val posted = missedNotifications().single()
+        assertEquals(1, notifications().size)
+        assertTrue(posted.text().startsWith("1 Eintrag "), posted.text())
+        assertTrue("„Werktag“" in posted.text() && "06:00" in posted.text(), posted.text())
+        assertEquals("schedule_failed", posted.channelId)
+        assertEquals(MainActivity.ACTION_OPEN_SCHEDULES, shadowOf(posted.contentIntent).savedIntent.action)
+        // a second run posts nothing: removed first, because a repeated tag would only replace it
+        notificationManager().cancelAll()
+        at("06:50")
+        graph.runner.run()
+        assertTrue(notifications().isEmpty())
+    }
+
+    @Test fun severalMissedEntriesGiveOneNotificationWithCountAndLatest() = runBlocking<Unit> {
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        addEntry("06:10", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        val last = graph.schedules.addProfile(deviceKey, "Abend")
+        graph.schedules.saveEntry(ScheduleEntry(0, last, workdays, LocalTime.of(6, 20), listOf(ScheduleAction.Power(false))))
+        addEntry("06:00", ScheduleAction.Power(true))
+        at("07:00")
+        graph.runner.run()
+        assertEquals(3, log().count { it.result == ExecResult.MISSED.name })
+        assertEquals(1, notifications().size)
+        val text = missedNotifications().single().text()
+        assertTrue(text.startsWith("3 Einträge "), text)
+        assertTrue("„Abend“" in text && "06:20" in text, text)
+    }
+
+    @Test fun missedNotificationDoesNotReplaceAFailureNotification() = runBlocking<Unit> {
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        addEntry("06:00", ScheduleAction.Power(true))
+        addEntry("06:44", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        graph.demo.triggerAlarm(graph.repository.state.selected!!, 2)
+        at("06:45")
+        graph.runner.run()
+        assertEquals(1, missedNotifications().size)
+        assertEquals(1, notifications().count { it.extras.getString("android.title") == "Zeitplan pausiert wegen Alarm" })
+    }
+
+    @Test fun supersededEntriesAreNotNotified() = runBlocking<Unit> {
+        graph.settings.update { it.copy(catchUpMinutes = 30) }
+        addEntry("06:00", ScheduleAction.Power(true))
+        addEntry("06:10", ScheduleAction.Power(false))
+        at("06:20")
+        graph.runner.run()
+        assertEquals(1, log().count { it.result == ExecResult.SUPERSEDED.name })
+        assertTrue(notifications().isEmpty())
+    }
+
+    @Test fun missedEntriesWhilePausedByUserAreNotNotified() = runBlocking<Unit> {
+        graph.settings.update { it.copy(catchUpMinutes = 30, schedulesPaused = true) }
+        addEntry("06:00", ScheduleAction.Power(false))
+        at("06:45")
+        graph.runner.run()
+        assertEquals(ExecResult.PAUSED_USER.name, log().single().result)
+        assertTrue(notifications().isEmpty())
     }
 
     @Test fun missedActionsWithinWindowAreCaughtUpOnce() = runBlocking<Unit> {
