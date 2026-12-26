@@ -179,6 +179,34 @@ class AguaCloudClientTest {
         assertFailsWith<StoveException.Protocol> { client.readBuffer(device()) }
     }
 
+    @Test fun nonIntegralBufferOffsetsAreSkippedNotTruncated() = runBlocking<Unit> {
+        login()
+        cloud.bufferItemsOverride = """22.5,"22.5","NaN","Infinity",32896"""
+        cloud.bufferValuesOverride = "1,2,3,4,65"
+        assertEquals(mapOf(32896 to 65L), client.readBuffer(device()))
+    }
+
+    @Test fun nonIntegralBufferValuesAreSkippedNotInvented() = runBlocking<Unit> {
+        login()
+        cloud.bufferItemsOverride = "1,2,3,4,5,6"
+        cloud.bufferValuesOverride = """22.5,"22.5","NaN","Infinity",1e30,65"""
+        assertEquals(mapOf(6 to 65L), client.readBuffer(device()))
+    }
+
+    @Test fun integralBufferNumbersInOtherNotationsStayValid() = runBlocking<Unit> {
+        login()
+        cloud.bufferItemsOverride = """22.0,"23","24.0""""
+        cloud.bufferValuesOverride = """4.0,"-5","6.0""""
+        assertEquals(mapOf(22 to 4L, 23 to -5L, 24 to 6L), client.readBuffer(device()))
+    }
+
+    @Test fun hugeBufferOffsetIsRejected() = runBlocking<Unit> {
+        login()
+        cloud.bufferItemsOverride = "1e30"
+        cloud.bufferValuesOverride = "1"
+        assertFailsWith<StoveException.Protocol> { client.readBuffer(device()) }
+    }
+
     @Test fun runtimeExceptionFromHttpLayerIsMapped() = runBlocking<Unit> {
         login()
         val failing = CloudHttp.client(
