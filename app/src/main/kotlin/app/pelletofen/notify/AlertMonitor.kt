@@ -31,7 +31,7 @@ object AlarmClassifier {
 
 /**
  * Turns readings into notifications: alarm (with clear text), ignition failed, pellets low/empty,
- * stove offline. Each condition is notified once until it is gone.
+ * stove offline. Each condition is notified once until it is gone; a refused notification is retried on the next reading.
  */
 @Singleton
 class AlertMonitor @Inject constructor(
@@ -49,9 +49,10 @@ class AlertMonitor @Inject constructor(
             notifier.cancel(NotificationType.OFFLINE, device.key)
         }
         val alarmKey = if (view.alarmActive) (view.alarmCode?.toPlainString() ?: "") + "|" + (view.alarmTextEnglish ?: view.statusTextEnglish) else null
-        if (alarmKey != null && alarmKey != old.alarmCode) {
+        var alarmReported = alarmKey == old.alarmCode
+        if (alarmKey != null && !alarmReported) {
             val text = view.alarmText ?: view.statusText ?: "?"
-            when (AlarmClassifier.kind(view.alarmTextEnglish ?: view.statusTextEnglish)) {
+            alarmReported = when (AlarmClassifier.kind(view.alarmTextEnglish ?: view.statusTextEnglish)) {
                 AlarmKind.IGNITION -> notifier.notify(
                     NotificationType.IGNITION,
                     context.getString(R.string.notify_ignition_title, device.name),
@@ -72,17 +73,18 @@ class AlertMonitor @Inject constructor(
                 )
             }
         }
-        state = state.copy(alarmCode = alarmKey)
+        state = state.copy(alarmCode = alarmKey.takeIf { alarmReported })
         val low = view.pelletReserveLow == true
-        if (low && !old.pelletLow) {
-            notifier.notify(
+        var lowReported = old.pelletLow
+        if (low && !lowReported) {
+            lowReported = notifier.notify(
                 NotificationType.PELLETS,
                 context.getString(R.string.notify_pellets_low_title, device.name),
                 context.getString(R.string.notify_pellets_low_text),
                 device.key + "/reserve",
             )
         }
-        state = state.copy(pelletLow = low)
+        state = state.copy(pelletLow = low && lowReported)
         db.cache().saveAlertState(state)
     }
 
@@ -92,8 +94,7 @@ class AlertMonitor @Inject constructor(
         val failures = old.consecutiveFailures + 1
         var offline = old.offline
         if (!offline && failures >= OFFLINE_AFTER_FAILURES) {
-            offline = true
-            notifier.notify(
+            offline = notifier.notify(
                 NotificationType.OFFLINE,
                 context.getString(R.string.notify_offline_title, device.name),
                 context.getString(
