@@ -91,8 +91,10 @@ class AppLaunchTest {
         // efficiency preset: inactive profile with 05:30 / 09:00 / 22:30
         compose.onNodeWithTag("schedules_list").performScrollToNode(hasTestTag("preset_efficiency"))
         compose.onNodeWithTag("preset_efficiency").performClick()
-        compose.waitReal(5_000, { "preset profile" }) { exists("22:30") }
-        compose.onNodeWithTag("schedules_list").performScrollToNode(hasText("05:30", substring = true))
+        // the preset's description already mentions 22:30, so wait for an entry of the created profile
+        compose.waitReal(5_000, { "preset profile" }) {
+            runCatching { compose.onNodeWithTag("schedules_list").performScrollToNode(hasText("05:30", substring = true)) }.isSuccess
+        }
         for (t in listOf("tab_today", "tab_week", "tab_log")) {
             compose.onNodeWithTag(t).performClick()
             compose.waitForIdle()
