@@ -18,6 +18,7 @@ import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.db.ExecutionLogEntity
 import app.pelletofen.data.repo.ReadingListener
 import app.pelletofen.data.schedule.ExecResult
+import app.pelletofen.work.AlarmScheduler
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.Duration
@@ -178,6 +179,36 @@ class ScheduleRunnerTest {
         graph.runner.run()
         assertEquals(ExecResult.SKIPPED.name, log().single().result)
         assertEquals(0, eepromWrites())
+    }
+
+    /** Overwrites the stored actions of an entry with text that cannot be decoded. */
+    private suspend fun corrupt(entryId: Long) {
+        val dao = graph.db.schedules()
+        dao.updateEntry(dao.entry(entryId)!!.copy(actionsJson = "{not json"))
+    }
+
+    @Test fun unreadableStoredActionsFailWithMessageAndNotify() = runBlocking<Unit> {
+        val broken = addEntry("06:00", ScheduleAction.Power(false))
+        val other = addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(72)))
+        corrupt(broken)
+        at("06:00:10")
+        graph.runner.run()
+        val row = rowOf(broken)
+        assertEquals(ExecResult.FAILED.name, row.result)
+        assertEquals("stored actions cannot be read", row.message)
+        assertEquals(1, notifications().count { it.extras.getString("android.title") == "Zeitplan-Aktion fehlgeschlagen" })
+        // the other entry still runs; its write is the only one
+        assertEquals(ExecResult.SUCCESS.name, rowOf(other).result)
+        assertEquals(1, eepromWrites())
+        at("06:05")
+        graph.runner.run()
+        assertEquals(1, notifications().count { it.extras.getString("android.title") == "Zeitplan-Aktion fehlgeschlagen" })
+    }
+
+    @Test fun entryWithUnreadableActionsStillGetsAnAlarm() = runBlocking<Unit> {
+        corrupt(addEntry("06:00", ScheduleAction.Power(false)))
+        val alarms = AlarmScheduler(graph.context, graph.schedules, graph.settings, graph.db, clock, graph.log)
+        assertEquals(LocalTime.of(6, 0), alarms.nextOccurrence()?.second?.entry?.time)
     }
 
     @Test fun valuesAlreadySetAreNotWrittenAgain() = runBlocking<Unit> {

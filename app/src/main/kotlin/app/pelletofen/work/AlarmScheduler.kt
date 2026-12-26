@@ -43,7 +43,7 @@ class AlarmScheduler @Inject constructor(
         val devices = db.devices().all(s.demoMode).map { it.key }.toSet()
         val now = clock.instant()
         return schedules.deviceKeys().filter { it in devices }
-            .mapNotNull { key -> ScheduleCalculator.next(schedules.load(key), now, clock.zone)?.let { key to it } }
+            .mapNotNull { key -> ScheduleCalculator.next(schedules.load(key), now, clock.zone, includeEmpty = true)?.let { key to it } }
             .minByOrNull { it.second.instant }
     }
 

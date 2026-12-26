@@ -102,7 +102,7 @@ class ScheduleRunner @Inject constructor(
         // first run: keep the start of its window, so an interrupted run does not move it
         if (stored == null) saveCheckpoint(deviceKey, checkpoint)
         val from = maxOf(checkpoint, now.minus(MAX_LOOKBACK))
-        val due = ScheduleCalculator.occurrences(set, from, now, clock.zone)
+        val due = ScheduleCalculator.occurrences(set, from, now, clock.zone, includeEmpty = true)
             .filter { db.log().byKey(it.key) == null }
         // RETRY rows, and RUNNING rows of a run that was killed (process death) are attempted again
         val stale = db.log().withResult(deviceKey, ExecResult.RUNNING.name).filter {
@@ -218,6 +218,9 @@ class ScheduleRunner @Inject constructor(
             }
             return final
         }
+
+        // the stored actions could not be decoded: nothing is known about them, so report it
+        if (actions.isEmpty()) return finish(ExecResult.FAILED, "stored actions cannot be read")
 
         // a corrupt stored number: write nothing for this entry, not even its other actions
         if (actions.any { !it.isValid }) return finish(ExecResult.SKIPPED, "invalid stored value, entry skipped")

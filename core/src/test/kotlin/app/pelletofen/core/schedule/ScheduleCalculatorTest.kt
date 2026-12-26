@@ -161,6 +161,18 @@ class ScheduleCalculatorTest {
         assertNull(ScheduleCalculator.next(s, at("2026-11-30T00:00"), berlin, horizonDays = 30))
     }
 
+    @Test fun entriesWithoutActionsAreDueOnlyOnRequest() {
+        // unreadable stored actions: the runner has to see the entry to report it
+        val s = scheduleOf(entry(1, "06:00", actions = emptyList()), entry(2, "07:00"))
+        val from = at("2026-11-30T00:00")
+        val now = at("2026-11-30T07:00")
+        assertEquals(1L, ScheduleCalculator.next(s, from, berlin, includeEmpty = true)!!.entry.id)
+        val due = ScheduleCalculator.occurrences(s, from, now, berlin, includeEmpty = true)
+        val plan = CatchUpPlanner.plan(due, now, Duration.ofMinutes(90))
+        assertEquals(listOf(1L, 2L), plan.run.map { it.occurrence.entry.id })
+        assertTrue(plan.superseded.isEmpty())
+    }
+
     @Test fun invertedOrEmptyWindowHasNoOccurrences() {
         val s = scheduleOf(entry(1, "06:00"))
         val t = at("2026-11-30T06:00")
