@@ -67,9 +67,9 @@ class TestGraph(
     val history = HistoryRecorder(db, clock)
     val repository = StoveRepository(backends, settings, db, clock, scope, listeners + alertMonitor + history, log, timing)
     val summary = SummaryLoader(db, settings)
-    val session = SessionManager(settings, repository, backends, secrets, log)
     val schedules = ScheduleRepository(db)
     val runner = ScheduleRunner(schedules, repository, settings, db, notifier, clock, log, context)
+    val session = SessionManager(settings, repository, backends, secrets, log, runner)
 
     fun close() {
         scope.cancel()

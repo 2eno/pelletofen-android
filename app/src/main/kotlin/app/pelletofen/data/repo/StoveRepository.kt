@@ -379,6 +379,12 @@ class StoveRepository @Inject constructor(
 
     fun clearCommand() = _state.update { it.copy(command = null) }
 
+    /**
+     * Forgets the stoves of the cloud account, so that schedules, alarms, widget and workers leave them
+     * alone. Profiles and schedules are keyed by device and apply again after the next login.
+     */
+    suspend fun removeCloudDevices() = localMutex.withLock { db.devices().deleteAll(demo = false) }
+
     /** Forgets cached data of the current session (logout / switching to demo). */
     suspend fun clearSessionData() {
         maps.clear()

@@ -1,6 +1,7 @@
 package app.pelletofen.data.repo
 
 import app.pelletofen.cloud.Credentials
+import app.pelletofen.data.schedule.ScheduleRunner
 import app.pelletofen.data.secure.SecretStore
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.util.DebugLog
@@ -15,6 +16,7 @@ class SessionManager @Inject constructor(
     private val backends: BackendProvider,
     private val secrets: SecretStore,
     private val log: DebugLog,
+    private val runner: ScheduleRunner,
 ) {
     suspend fun startDemo() {
         repository.clearSessionData()
@@ -26,6 +28,8 @@ class SessionManager @Inject constructor(
     suspend fun login(email: String, password: String) {
         settings.update { it.copy(demoMode = false) }
         backends.cloudClient().login(email, password)
+        // before the credentials are stored and the devices are loaded, so that no run can catch up
+        runner.skipUntilNow()
         secrets.saveCredentials(Credentials(email, password))
         log.i("login successful")
         repository.clearSessionData()
@@ -35,6 +39,7 @@ class SessionManager @Inject constructor(
 
     suspend fun logout() {
         secrets.clear()
+        repository.removeCloudDevices()
         repository.clearSessionData()
         settings.update { it.copy(demoMode = false, selectedDeviceKey = null) }
         repository.reloadLocal()
