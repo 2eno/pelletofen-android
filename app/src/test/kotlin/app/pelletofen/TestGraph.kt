@@ -30,8 +30,10 @@ import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 
 /** Hand-wired object graph for Robolectric tests (no Hilt, no Keystore). */
@@ -71,8 +73,9 @@ class TestGraph(
     val runner = ScheduleRunner(schedules, repository, settings, db, notifier, clock, log, context)
     val session = SessionManager(settings, repository, backends, secrets, log, runner)
 
+    /** Waits for running work, so that none of it meets the closed database and fails a later test. */
     fun close() {
-        scope.cancel()
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         db.close()
         dir.deleteRecursively()
     }
