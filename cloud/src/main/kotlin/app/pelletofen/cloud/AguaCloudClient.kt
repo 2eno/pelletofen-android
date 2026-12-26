@@ -8,6 +8,7 @@ import app.pelletofen.core.command.RegisterWrite
 import app.pelletofen.core.register.RegisterMapException
 import app.pelletofen.core.register.RegisterMapParser
 import java.io.IOException
+import java.math.BigDecimal
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -20,7 +21,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.longOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
@@ -195,11 +195,13 @@ class AguaCloudClient(
         val values = data["Values"] as? JsonArray ?: throw StoveException.Protocol("buffer without Values")
         val result = HashMap<Int, Long>(items.size)
         items.forEachIndexed { i, item ->
-            val rawOffset = item.asLong() ?: return@forEachIndexed
+            val rawOffset = item.asWholeNumber() ?: return@forEachIndexed
             // never truncate: a wrong register key is worse than a clean error
-            if (rawOffset !in Int.MIN_VALUE..Int.MAX_VALUE) throw StoveException.Protocol("buffer offset out of range")
+            if (rawOffset < MIN_OFFSET || rawOffset > MAX_OFFSET) throw StoveException.Protocol("buffer offset out of range")
             val offset = rawOffset.toInt()
-            val value = values.getOrNull(i)?.asLong() ?: return@forEachIndexed
+            // a value that does not fit is treated like a missing one: the register reads as unknown
+            val value = values.getOrNull(i)?.asWholeNumber()?.takeIf { it >= MIN_VALUE && it <= MAX_VALUE }?.toLong()
+                ?: return@forEachIndexed
             result[offset] = value
         }
         return result
@@ -316,13 +318,20 @@ class AguaCloudClient(
         return response
     }
 
-    private fun JsonElement.asLong(): Long? = (this as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() }
+    /** A finite number without fraction (`22`, `22.0`, `"22"`), otherwise null: never rounded or made up. */
+    private fun JsonElement.asWholeNumber(): BigDecimal? =
+        (this as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()?.takeIf { it.stripTrailingZeros().scale() <= 0 }
 
     companion object {
         const val LOCAL_TRUE = "true"
         const val LOCAL_FALSE = "false"
         const val WRITE_STATUS_RETRIES = 10
         const val TOKEN_RENEW_MARGIN_SECONDS = 60
+
+        private val MIN_OFFSET = Int.MIN_VALUE.toBigDecimal()
+        private val MAX_OFFSET = Int.MAX_VALUE.toBigDecimal()
+        private val MIN_VALUE = Long.MIN_VALUE.toBigDecimal()
+        private val MAX_VALUE = Long.MAX_VALUE.toBigDecimal()
 
         private val json = Json {
             ignoreUnknownKeys = true

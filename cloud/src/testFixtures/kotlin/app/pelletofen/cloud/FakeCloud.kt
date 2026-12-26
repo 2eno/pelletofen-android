@@ -39,6 +39,9 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
 
     /** Replaces the comma-separated `Items` of a buffer answer (raw JSON), e.g. to inject out-of-range offsets. */
     var bufferItemsOverride: String? = null
+
+    /** Like [bufferItemsOverride], for the `Values` of a buffer answer. */
+    var bufferValuesOverride: String? = null
     val buffer = mutableMapOf(33 to 4L, 3 to 62L, 32896 to 65L, 32828 to 1L, 32895 to 3L)
 
     val requests = CopyOnWriteArrayList<RecordedRequest>()
@@ -124,7 +127,7 @@ class FakeCloud(private val nowSeconds: () -> Long) : Dispatcher() {
         if (!stoveResponds || polls <= waiting) return json(200, """{"jobAnswerStatus":"waiting"}""")
         return if (id.startsWith("r")) {
             val items = bufferItemsOverride ?: buffer.keys.joinToString(",")
-            val values = buffer.values.joinToString(",")
+            val values = bufferValuesOverride ?: buffer.values.joinToString(",")
             json(200, """{"jobAnswerStatus":"completed","jobAnswerData":{"Items":[$items],"Values":[$values]}}""")
         } else if (writeAnswerHasCmd) {
             json(200, """{"jobAnswerStatus":"completed","jobAnswerData":{"Cmd":"RWMSmaster","Items":[1]}}""")
