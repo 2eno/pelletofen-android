@@ -81,6 +81,7 @@ import app.pelletofen.core.schedule.ExceptionKind
 import app.pelletofen.core.schedule.Profile
 import app.pelletofen.core.schedule.ScheduleAction
 import app.pelletofen.data.db.ExecutionLogEntity
+import app.pelletofen.notify.Notifier
 import app.pelletofen.ui.components.StoveTopBar
 import app.pelletofen.ui.components.Times
 import app.pelletofen.ui.stove.ExportResult
@@ -207,7 +208,11 @@ fun SchedulesScreen(onEditEntry: (Long, Long) -> Unit, viewModel: SchedulesViewM
                     onPause = viewModel::setPaused,
                     onSkipToday = viewModel::toggleSkipToday,
                     onRequestNotifications = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            Notifier.openSystemSettings(context)
+                        }
                     },
                     onOpenExactAlarmSettings = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
