@@ -204,6 +204,9 @@
     <string name="notify_offline_title">Ofen offline: %1$s</string>
     <string name="notify_offline_text">Der Ofen antwortet nicht mehr über die Cloud (WLAN-Modul oder Strom prüfen).</string>
     <string name="notify_offline_cloud_text">Die Cloud ist nicht erreichbar. Der Zustand des Ofens ist unbekannt.</string>
+    <string name="notify_not_monitored_title">Ofen nicht überwacht: %1$s</string>
+    <string name="notify_offline_login_text">Anmeldung abgelehnt, der Ofen wird nicht überwacht. Bitte neu anmelden.</string>
+    <string name="notify_offline_error_text">Die Cloud meldet einen Fehler, der Ofen wird nicht überwacht.</string>
     <string name="notify_schedule_failed_title">Zeitplan-Aktion fehlgeschlagen</string>
     <string name="notify_schedule_failed_text">Profil „%1$s“: %2$s</string>
     <string name="notify_schedule_paused_title">Zeitplan pausiert wegen Alarm</string>

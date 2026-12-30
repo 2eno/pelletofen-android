@@ -2,9 +2,11 @@ package app.pelletofen.notify
 
 import android.Manifest
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.pelletofen.R
 import app.pelletofen.TestGraph
 import app.pelletofen.core.backend.StoveException
 import app.pelletofen.ui.Fixtures
@@ -102,8 +104,47 @@ class AlertMonitorTest {
         assertEquals(1, channels().size, "offline notifies again after recovery")
     }
 
-    @Test fun otherErrorsDoNotCountAsOffline() = runBlocking<Unit> {
-        repeat(AlertMonitor.OFFLINE_AFTER_FAILURES + 2) { monitor.onReadFailed(device, StoveException.InvalidCredentials()) }
+    private fun postedTexts(): List<String> = shadowOf(graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
+        .map { "${it.extras.getCharSequence(Notification.EXTRA_TITLE)}|${it.extras.getCharSequence(Notification.EXTRA_TEXT)}" }
+
+    /** Silent below the threshold, one notification with its own text, no repetition, cancelled by a good reading. */
+    private suspend fun assertNotMonitoredNotification(error: StoveException, textRes: Int) {
+        repeat(AlertMonitor.OFFLINE_AFTER_FAILURES - 1) { monitor.onReadFailed(device, error) }
+        assertEquals(0, channels().size)
+        monitor.onReadFailed(device, error)
+        assertEquals(1, count(app.pelletofen.data.settings.NotificationType.OFFLINE))
+        val title = graph.context.getString(R.string.notify_not_monitored_title, device.name)
+        assertEquals(listOf("$title|${graph.context.getString(textRes)}"), postedTexts())
+        dismissAll()
+        monitor.onReadFailed(device, error)
+        monitor.onReadFailed(device, error)
+        assertEquals(0, channels().size, "not repeated while the condition lasts")
+        okReading()
+        repeat(AlertMonitor.OFFLINE_AFTER_FAILURES) { monitor.onReadFailed(device, error) }
+        assertEquals(1, channels().size, "notifies again after recovery")
+        okReading()
+        assertEquals(0, channels().size, "cancelled by a successful reading")
+    }
+
+    @Test fun invalidCredentialsNotifyNotMonitored() = runBlocking<Unit> {
+        assertNotMonitoredNotification(StoveException.InvalidCredentials(), R.string.notify_offline_login_text)
+    }
+
+    @Test fun notLoggedInNotifiesNotMonitored() = runBlocking<Unit> {
+        assertNotMonitoredNotification(StoveException.NotLoggedIn(), R.string.notify_offline_login_text)
+    }
+
+    @Test fun httpErrorNotifiesNotMonitoredWithoutServerMessage() = runBlocking<Unit> {
+        val error = StoveException.Http(503, "/deviceGetBufferReading", "account user@example.com")
+        assertNotMonitoredNotification(error, R.string.notify_offline_error_text)
+    }
+
+    @Test fun protocolErrorNotifiesNotMonitored() = runBlocking<Unit> {
+        assertNotMonitoredNotification(StoveException.Protocol("buffer without Items"), R.string.notify_offline_error_text)
+    }
+
+    @Test fun unconfirmedWriteIsNotAReadFailure() = runBlocking<Unit> {
+        repeat(AlertMonitor.OFFLINE_AFTER_FAILURES + 2) { monitor.onReadFailed(device, StoveException.WriteNotConfirmed(null)) }
         assertEquals(0, channels().size)
         assertNull(graph.db.cache().alertState(device.key))
     }
