@@ -44,12 +44,17 @@ class TestGraph(
     timing: RepositoryTiming = FAST,
     httpBuilder: OkHttpClient.Builder = OkHttpClient.Builder(),
     demoLatencyMillis: Long = 0,
+    /** Written to the settings file before it is first read, to simulate a damaged file. */
+    settingsBytes: ByteArray? = null,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val context: Context = ApplicationProvider.getApplicationContext()
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
     private val dir: File = Files.createTempDirectory("pelletofen").toFile()
-    val settings = SettingsRepository.forTesting(PreferenceDataStoreFactory.create(scope = scope) { File(dir, "settings.preferences_pb") })
+    private val settingsFile = File(dir, "settings.preferences_pb").also { file -> settingsBytes?.let(file::writeBytes) }
+    val settings = SettingsRepository.forTesting(
+        PreferenceDataStoreFactory.create(corruptionHandler = SettingsRepository.corruptionHandler, scope = scope) { settingsFile },
+    )
     val secrets = InMemorySecretStore()
     val log = DebugLog({ db }, { settings }, clock, scope)
     val demo = DemoBackend(clock, latencyMillis = demoLatencyMillis)
