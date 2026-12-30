@@ -9,6 +9,10 @@ import androidx.test.core.app.ApplicationProvider
 import app.pelletofen.R
 import app.pelletofen.TestGraph
 import app.pelletofen.core.backend.StoveException
+import app.pelletofen.core.register.StoveReading
+import app.pelletofen.core.stove.StoveKeys
+import app.pelletofen.core.stove.StoveView
+import app.pelletofen.data.settings.NotificationType
 import app.pelletofen.ui.Fixtures
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -36,7 +40,7 @@ class AlertMonitorTest {
     private fun channels(): List<String?> =
         shadowOf(graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications.map { it.channelId }
 
-    private fun count(type: app.pelletofen.data.settings.NotificationType) = channels().count { it == Notifier.channelId(type) }
+    private fun count(type: NotificationType) = channels().count { it == Notifier.channelId(type) }
 
     /** The same tag and id replace each other, so the user dismissing it is simulated before re-arming checks. */
     private fun dismissAll() = (graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
@@ -69,15 +73,50 @@ class AlertMonitorTest {
         assertEquals(0, channels().size)
     }
 
+    private fun pelletCount() = count(NotificationType.PELLETS)
+
+    /** A reading in which the stove does not deliver the reserve register, so `pelletReserveLow` is null. */
+    private fun reserveUnknownView(): StoveView {
+        val reading = Fixtures.view(pelletsLow = true).reading
+        val offset = reading.map[StoveKeys.PELLET_RESERVE]!!.offset
+        return StoveView(StoveReading(reading.map, reading.raw - offset, reading.timestamp), "GER")
+            .also { assertNull(it.pelletReserveLow) }
+    }
+
+    private suspend fun lowReading() = monitor.onReading(device, Fixtures.view(pelletsLow = true))
+
     @Test fun pelletsLowNotifiesOnceAndRearmsAfterRefill() = runBlocking<Unit> {
-        val low = Fixtures.view(pelletsLow = true)
-        monitor.onReading(device, low)
-        monitor.onReading(device, low)
-        assertEquals(1, count(app.pelletofen.data.settings.NotificationType.PELLETS))
+        lowReading()
+        lowReading()
+        assertEquals(1, pelletCount())
         okReading()
+        assertEquals(0, pelletCount(), "cancelled after the refill")
+        lowReading()
+        assertEquals(1, pelletCount(), "notified again")
+    }
+
+    @Test fun unknownReserveKeepsThePelletsLowNotification() = runBlocking<Unit> {
+        lowReading()
+        monitor.onReading(device, reserveUnknownView())
+        assertEquals(1, pelletCount(), "not cancelled")
         dismissAll()
-        monitor.onReading(device, low)
-        assertEquals(1, count(app.pelletofen.data.settings.NotificationType.PELLETS))
+        lowReading()
+        assertEquals(0, pelletCount(), "not notified a second time")
+    }
+
+    @Test fun refillAfterUnknownReserveCancelsThePelletsLowNotification() = runBlocking<Unit> {
+        lowReading()
+        monitor.onReading(device, reserveUnknownView())
+        okReading()
+        assertEquals(0, pelletCount())
+    }
+
+    @Test fun alarmNotificationStaysAfterTheAlarmCleared() = runBlocking<Unit> {
+        alarmReading()
+        val posted = channels()
+        assertEquals(1, posted.size)
+        okReading()
+        assertEquals(posted, channels())
     }
 
     @Test fun offlineNotifiesAfterConfiguredFailuresOnly() = runBlocking<Unit> {
@@ -151,7 +190,7 @@ class AlertMonitorTest {
 
     @Test fun networkFailureAlsoGoesOffline() = runBlocking<Unit> {
         repeat(AlertMonitor.OFFLINE_AFTER_FAILURES) { monitor.onReadFailed(device, StoveException.Network(java.io.IOException())) }
-        assertEquals(1, count(app.pelletofen.data.settings.NotificationType.OFFLINE))
+        assertEquals(1, count(NotificationType.OFFLINE))
     }
 
     private fun refusePosting() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)

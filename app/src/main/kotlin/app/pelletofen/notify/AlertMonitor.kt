@@ -33,6 +33,7 @@ object AlarmClassifier {
  * Turns readings into notifications: alarm (with clear text), ignition failed, pellets low/empty,
  * stove offline or not monitored (login rejected, cloud error).
  * Each condition is notified once until it is gone; a refused notification is retried on the next reading.
+ * The offline and pellets low notifications are removed once the condition is gone; alarm notifications stay.
  */
 @Singleton
 class AlertMonitor @Inject constructor(
@@ -75,9 +76,13 @@ class AlertMonitor @Inject constructor(
             }
         }
         state = state.copy(alarmCode = alarmKey.takeIf { alarmReported })
-        val low = view.pelletReserveLow == true
+        val low = view.pelletReserveLow // null = unknown: keep the notification and the flag
         var lowReported = old.pelletLow
-        if (low && !lowReported) {
+        if (low == false && lowReported) {
+            lowReported = false
+            notifier.cancel(NotificationType.PELLETS, device.key + "/reserve")
+        }
+        if (low == true && !lowReported) {
             lowReported = notifier.notify(
                 NotificationType.PELLETS,
                 context.getString(R.string.notify_pellets_low_title, device.name),
@@ -85,7 +90,7 @@ class AlertMonitor @Inject constructor(
                 device.key + "/reserve",
             )
         }
-        state = state.copy(pelletLow = low && lowReported)
+        state = state.copy(pelletLow = lowReported)
         db.cache().saveAlertState(state)
     }
 
