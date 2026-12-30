@@ -16,6 +16,7 @@ import app.pelletofen.core.schedule.ScheduleEntry
 import app.pelletofen.core.stove.StoveState
 import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.db.ExecutionLogEntity
+import app.pelletofen.data.db.ScheduleEntryEntity
 import app.pelletofen.data.repo.ReadingListener
 import app.pelletofen.data.schedule.ExecResult
 import app.pelletofen.work.AlarmScheduler
@@ -26,6 +27,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
@@ -56,8 +58,12 @@ class ScheduleRunnerTest {
     /** Set to hold the next stove read, so the test can cancel a run in the middle of an entry. */
     @Volatile private var holdRead: CompletableDeferred<Unit>? = null
     private val releaseRead = CompletableDeferred<Unit>()
+
+    /** Number of successful stove reads. */
+    @Volatile private var reads = 0
     private val readGate = object : ReadingListener {
         override suspend fun onReading(device: StoveDevice, view: StoveView) {
+            reads++
             val reached = holdRead ?: return
             holdRead = null
             reached.complete(Unit)
@@ -418,6 +424,7 @@ class ScheduleRunnerTest {
         assertEquals(1, notifications().count { it.extras.getString("android.title") == "Ofen offline: Demo-Ofen" })
     }
 
+    /** Adds a log row and, if it is still open, the entry it belongs to (otherwise it counts as withdrawn). */
     private suspend fun insertRow(result: ExecResult, vararg actions: ScheduleAction, attempts: Int = 0, time: String = "05:50", entryId: Long = 99) {
         graph.settings.update { it.copy(catchUpMinutes = 60) }
         graph.db.log().insert(
@@ -434,6 +441,17 @@ class ScheduleRunnerTest {
                 attempts = attempts,
             ),
         )
+        if (!result.isFinal) {
+            graph.db.schedules().insertEntry(
+                ScheduleEntryEntity(
+                    id = entryId,
+                    profileId = graph.schedules.addProfile(deviceKey, "Werktag"),
+                    daysMask = ScheduleEntry.maskOf(workdays),
+                    minuteOfDay = LocalTime.parse(time).toSecondOfDay() / 60,
+                    actionsJson = ScheduleAction.encode(actions.toList()),
+                ),
+            )
+        }
     }
 
     @Test fun staleRunningRowWithReachedTargetIsNotWrittenAgain() = runBlocking<Unit> {
@@ -566,6 +584,97 @@ class ScheduleRunnerTest {
         at("06:05")
         graph.runner.run()
         assertEquals(listOf(99L, 100L), order())
+    }
+
+    /** An 'On' at 06:00 fails because the stove is offline; returns its entry, waiting for another attempt. */
+    private suspend fun pendingOn(): ScheduleEntry {
+        val id = addEntry("06:00", ScheduleAction.Power(true))
+        graph.demo.offline = true
+        at("06:00:10")
+        assertTrue(graph.runner.run().retryPending)
+        assertEquals(ExecResult.RETRY.name, log().single().result)
+        graph.demo.offline = false
+        return graph.schedules.entry(id)!!
+    }
+
+    /** Runs at [time]: the only log row must end as skipped, with no stove access and no failure notification. */
+    private suspend fun assertWithdrawn(time: String = "06:05") {
+        val readsBefore = reads
+        at(time)
+        val report = graph.runner.run()
+        val row = log().single()
+        assertEquals(0, graph.demo.writeCalls)
+        assertEquals(ExecResult.SKIPPED.name, row.result, row.message)
+        assertEquals("not run: no longer planned", row.message)
+        assertEquals(0, report.executed)
+        assertFalse(report.retryPending)
+        assertEquals(readsBefore, reads)
+        assertTrue(notifications().none { it.extras.getString("android.title") == "Zeitplan-Aktion fehlgeschlagen" })
+        assertEquals(StoveState.OFF, view().state)
+    }
+
+    @Test fun retryIsDroppedAfterItsEntryWasDeleted() = runBlocking<Unit> {
+        graph.schedules.deleteEntry(pendingOn().id)
+        assertWithdrawn()
+    }
+
+    @Test fun retryIsDroppedAfterItsEntryWasDisabled() = runBlocking<Unit> {
+        graph.schedules.setEntryEnabled(pendingOn().id, false)
+        assertWithdrawn()
+    }
+
+    @Test fun retryIsDroppedAfterItsProfileWasDeactivated() = runBlocking<Unit> {
+        graph.schedules.updateProfile(pendingOn().profileId, active = false)
+        assertWithdrawn()
+    }
+
+    @Test fun retryIsDroppedAfterSkipToday() = runBlocking<Unit> {
+        pendingOn()
+        assertTrue(graph.schedules.toggleSkipDay(deviceKey, clock.now.atZone(zone).toLocalDate()))
+        assertWithdrawn()
+    }
+
+    @Test fun retryIsDroppedAfterItsActionWasReplaced() = runBlocking<Unit> {
+        graph.schedules.saveEntry(pendingOn().copy(actions = listOf(ScheduleAction.Power(false))))
+        assertWithdrawn()
+    }
+
+    @Test fun withdrawnRetryOutsideTheWindowIsNotReportedAsFailure() = runBlocking<Unit> {
+        graph.schedules.deleteEntry(pendingOn().id)
+        assertWithdrawn("09:00")
+    }
+
+    @Test fun staleRunningRowIsDroppedAfterItsEntryWasDeleted() = runBlocking<Unit> {
+        insertRow(ExecResult.RUNNING, ScheduleAction.Power(true))
+        graph.schedules.deleteEntry(99)
+        assertWithdrawn()
+    }
+
+    @Test fun retryStillRunsWhileItsEntryIsPlanned() = runBlocking<Unit> {
+        pendingOn()
+        at("06:05")
+        graph.runner.run()
+        assertEquals(ExecResult.SUCCESS.name, log().single().result)
+        assertEquals(1, graph.demo.writeCalls)
+    }
+
+    @Test fun retryKeepsOnlyActionsThatAreStillPartOfTheEntry() = runBlocking<Unit> {
+        val water = ScheduleAction.WaterSetpoint(BigDecimal(72))
+        insertRow(ExecResult.RETRY, ScheduleAction.Power(true), water, ScheduleAction.PowerLevel(BigDecimal(4)), attempts = 1)
+        // 'On' removed, level changed, water setpoint kept
+        val entry = graph.schedules.entry(99)!!
+        graph.schedules.saveEntry(entry.copy(actions = listOf(water, ScheduleAction.PowerLevel(BigDecimal(2)))))
+        val levelBefore = view().powerLevel
+        at("05:55")
+        graph.runner.run()
+        val row = log().single()
+        assertEquals(ExecResult.SUCCESS.name, row.result, row.message)
+        assertEquals(listOf<ScheduleAction>(water), ScheduleAction.decode(row.actions))
+        assertEquals(1, graph.demo.writeCalls)
+        val v = view()
+        assertEquals(StoveState.OFF, v.state)
+        assertEquals(0, BigDecimal(72).compareTo(v.waterSetpoint?.value))
+        assertEquals(levelBefore, v.powerLevel)
     }
 
     @Test fun modeActionNeedsExpertViewAtExecution() = runBlocking<Unit> {

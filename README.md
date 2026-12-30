@@ -93,6 +93,10 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
   Aktionen gleicher Art wird nur die letzte ausgeführt.
   Auch ein Wiederholversuch lässt jede Aktion weg, für die inzwischen ein späterer Termin dran war
   (Protokoll: „ersetzt durch spätere Aktion“).
+  Wird der Eintrag vor dem Wiederholversuch gelöscht, deaktiviert oder auf eine andere Uhrzeit gelegt,
+  sein Profil deaktiviert oder der Tag übersprungen, wird nichts mehr gesendet (Protokoll:
+  „übersprungen“, ohne Benachrichtigung). Wurden seine Aktionen geändert, wiederholt der Versuch nur
+  die unveränderten.
   Wird ein Lauf unterbrochen, holt der nächste die noch nicht begonnenen Aktionen nach oder
   protokolliert sie als „verpasst“.
 - Nach jeder Ausführung wird der Wert zurückgelesen. Bei Fehlschlag kommt eine Benachrichtigung.
@@ -199,7 +203,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 250 Tests im Kern,
-76 Cloud-Tests (MockWebServer), 249 App-Tests.
+76 Cloud-Tests (MockWebServer), 258 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
