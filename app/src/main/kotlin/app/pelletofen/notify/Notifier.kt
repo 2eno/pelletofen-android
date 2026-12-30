@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -43,12 +44,19 @@ class Notifier @Inject constructor(
         manager.createNotificationChannels(channels)
     }
 
-    fun canPost(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    /** False if the permission is missing (Android 13+) or notifications of the app are off in the system settings. */
+    fun canPost(): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+        (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            )
 
-    /** Posts a notification if the type is enabled and the permission is granted. Returns true if posted. */
+    private fun channelBlocked(type: NotificationType) =
+        NotificationManagerCompat.from(context).getNotificationChannel(channelId(type))?.importance == NotificationManager.IMPORTANCE_NONE
+
+    /** Posts a notification if the type is enabled and neither the app nor its channel is blocked. Returns true if posted. */
     suspend fun notify(type: NotificationType, title: String, text: String, tag: String, openSchedules: Boolean = false): Boolean {
-        if (type !in settings.current().enabledNotifications || !canPost()) return false
+        if (type !in settings.current().enabledNotifications || !canPost() || channelBlocked(type)) return false
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (openSchedules) action = MainActivity.ACTION_OPEN_SCHEDULES
@@ -103,5 +111,10 @@ class Notifier @Inject constructor(
         const val SERVICE_NOTIFICATION_ID = 4711
 
         fun channelId(type: NotificationType) = type.name.lowercase()
+
+        /** Opens the notification settings of the app: the way to allow them where there is no permission to request. */
+        fun openSystemSettings(activityContext: Context) = activityContext.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activityContext.packageName),
+        )
     }
 }

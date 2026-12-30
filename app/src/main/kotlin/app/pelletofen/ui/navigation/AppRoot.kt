@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -93,7 +94,7 @@ class RootViewModel @Inject constructor(
     /** null while the session is being restored. */
     val session = repository.uiState.map { it.session }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Ask once for the notification permission (Android 13+). */
+    /** Ask once to allow notifications: the permission on Android 13+, the system settings below. */
     val askNotifications = settings.settings.map { !it.notificationPromptShown && !notifier.canPost() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -181,17 +182,25 @@ private fun NavHostController.navigateTopLevel(route: Any) {
 }
 
 @Composable
-private fun NotificationPrompt(viewModel: RootViewModel = hiltViewModel()) {
+internal fun NotificationPrompt(viewModel: RootViewModel = hiltViewModel()) {
     val ask by viewModel.askNotifications.collectAsStateWithLifecycle()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.notificationPromptDone() }
-    if (!ask || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    if (!ask) return
     AlertDialog(
         onDismissRequest = viewModel::notificationPromptDone,
         icon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
         title = { Text(stringResource(R.string.notification_prompt_title)) },
         text = { Text(stringResource(R.string.notification_prompt_text)) },
         confirmButton = {
-            TextButton(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text(stringResource(R.string.perm_allow)) }
+            TextButton(onClick = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    Notifier.openSystemSettings(context)
+                    viewModel.notificationPromptDone()
+                }
+            }) { Text(stringResource(R.string.perm_allow)) }
         },
         dismissButton = { TextButton(onClick = viewModel::notificationPromptDone) { Text(stringResource(R.string.notification_prompt_later)) } },
     )

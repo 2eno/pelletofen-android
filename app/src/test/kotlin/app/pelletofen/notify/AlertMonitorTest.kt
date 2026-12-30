@@ -5,13 +5,17 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import app.pelletofen.R
 import app.pelletofen.TestGraph
 import app.pelletofen.core.backend.StoveException
+import app.pelletofen.data.settings.NotificationType
 import app.pelletofen.ui.Fixtures
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -19,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class AlertMonitorTest {
@@ -154,16 +159,20 @@ class AlertMonitorTest {
         assertEquals(1, count(app.pelletofen.data.settings.NotificationType.OFFLINE))
     }
 
-    private fun refusePosting() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    private fun refusePosting() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    }
 
-    private fun allowPosting() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    private fun allowPosting() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     /** Refused first, then allowed with the condition unchanged: exactly one notification, never a second one. */
-    private suspend fun assertNotifiedOnceAfterRefusal(reading: suspend () -> Unit) {
-        refusePosting()
+    private suspend fun assertNotifiedOnceAfterRefusal(refuse: () -> Unit = ::refusePosting, allow: () -> Unit = ::allowPosting, reading: suspend () -> Unit) {
+        refuse()
         reading()
         assertEquals(0, channels().size)
-        allowPosting()
+        allow()
         reading()
         assertEquals(1, channels().size, "notified once posting is allowed")
         dismissAll()
@@ -185,6 +194,49 @@ class AlertMonitorTest {
         refusePosting()
         repeat(AlertMonitor.OFFLINE_AFTER_FAILURES - 1) { monitor.onReadFailed(device, error) }
         assertNotifiedOnceAfterRefusal { monitor.onReadFailed(device, error) }
+    }
+
+    private fun setImportance(type: NotificationType, importance: Int) {
+        (graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .getNotificationChannel(Notifier.channelId(type)).importance = importance
+    }
+
+    private fun setAppNotifications(enabled: Boolean) =
+        shadowOf(graph.context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).setNotificationsEnabled(enabled)
+
+    private suspend fun notifyAlarm() = graph.notifier.notify(NotificationType.ALARM, "title", "text", device.key)
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S_V2])
+    fun notificationsDisabledForTheAppBelowApi33AreNotPosted() = runBlocking<Unit> {
+        setAppNotifications(false)
+        assertFalse(graph.notifier.canPost())
+        assertFalse(notifyAlarm())
+        assertEquals(0, channels().size)
+        setAppNotifications(true)
+        assertTrue(notifyAlarm())
+    }
+
+    @Test fun blockedChannelIsNotPosted() = runBlocking<Unit> {
+        setImportance(NotificationType.ALARM, NotificationManager.IMPORTANCE_NONE)
+        assertFalse(notifyAlarm())
+        assertEquals(0, channels().size)
+        assertTrue(graph.notifier.canPost(), "one blocked channel does not block the app")
+        assertTrue(graph.notifier.notify(NotificationType.OFFLINE, "title", "text", device.key), "other channels still post")
+    }
+
+    @Test fun alarmRefusedByBlockedChannelIsNotifiedOnceUnblocked() = runBlocking<Unit> {
+        // the alarm of the fixture is "pellets finished", which is posted on the pellets channel
+        assertNotifiedOnceAfterRefusal(
+            refuse = { setImportance(NotificationType.PELLETS, NotificationManager.IMPORTANCE_NONE) },
+            allow = { setImportance(NotificationType.PELLETS, NotificationManager.IMPORTANCE_DEFAULT) },
+        ) { alarmReading() }
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S_V2])
+    fun alarmRefusedByDisabledAppIsNotifiedOnceEnabled() = runBlocking<Unit> {
+        assertNotifiedOnceAfterRefusal(refuse = { setAppNotifications(false) }, allow = { setAppNotifications(true) }) { alarmReading() }
     }
 
     @Test fun alarmClassifierMapsKinds() {
