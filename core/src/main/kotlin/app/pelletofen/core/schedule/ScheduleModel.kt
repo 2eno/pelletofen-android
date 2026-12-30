@@ -94,6 +94,9 @@ data class ScheduleEntry(
     val actions: List<ScheduleAction>,
     val enabled: Boolean = true,
 ) {
+    /** Stable key of this entry's execution on [date] (local date and time, no time zone). */
+    fun occurrenceKey(date: LocalDate): String = "$id@${date}T$time"
+
     companion object {
         fun daysFromMask(mask: Int): Set<DayOfWeek> = DayOfWeek.entries.filter { mask and (1 shl (it.value - 1)) != 0 }.toSet()
 
@@ -133,5 +136,5 @@ data class Occurrence(
     val date: LocalDate,
     val instant: Instant,
 ) {
-    val key: String get() = "${entry.id}@${date}T${entry.time}"
+    val key: String get() = entry.occurrenceKey(date)
 }

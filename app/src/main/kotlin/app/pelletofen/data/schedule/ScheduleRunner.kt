@@ -10,6 +10,7 @@ import app.pelletofen.core.schedule.Occurrence
 import app.pelletofen.core.schedule.PlannedRun
 import app.pelletofen.core.schedule.ScheduleAction
 import app.pelletofen.core.schedule.ScheduleCalculator
+import app.pelletofen.core.schedule.ScheduleSet
 import app.pelletofen.core.schedule.ScheduleTargets
 import app.pelletofen.core.stove.StoveState
 import app.pelletofen.core.stove.StoveView
@@ -28,6 +29,7 @@ import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import javax.inject.Inject
@@ -62,7 +64,8 @@ data class RunReport(val executed: Int, val retryPending: Boolean)
  * never executed twice. Before each action the stove is read: nothing is sent during an alarm,
  * ON only when the stove allows it, and values that are already set are not written again.
  * A failed write is not repeated blindly: the next attempt reads first and only sends what is
- * still missing. A retry drops every action that a later occurrence of the device has taken over.
+ * still missing. A retry drops every action that a later occurrence of the device has taken over
+ * or that the user has withdrawn since (entry deleted, disabled or edited, profile off, day skipped).
  */
 @Singleton
 class ScheduleRunner @Inject constructor(
@@ -145,7 +148,13 @@ class ScheduleRunner @Inject constructor(
         var retryPending = false
         // retries of earlier runs first (they are older)
         for (row in retries) {
-            val actions = ScheduleAction.decode(row.actions)
+            val stored = ScheduleAction.decode(row.actions)
+            val actions = stillPlanned(row, stored, set)
+            if (actions == null) {
+                db.log().update(row.copy(result = ExecResult.SKIPPED.name, executedAt = now.toEpochMilli(), message = NOT_PLANNED))
+                log.i("schedule ${row.occurrenceKey}: ${ExecResult.SKIPPED} $NOT_PLANNED")
+                continue
+            }
             val open = notTakenOver(row, actions, plan.run)
             if (open.isEmpty() && actions.isNotEmpty()) {
                 db.log().update(row.copy(result = ExecResult.SUPERSEDED.name, executedAt = now.toEpochMilli()))
@@ -168,6 +177,19 @@ class ScheduleRunner @Inject constructor(
         }
         saveCheckpoint(deviceKey, now)
         return RunReport(executed, retryPending)
+    }
+
+    /**
+     * The [stored] actions of an earlier [row] that the user still wants, or null if the occurrence was
+     * withdrawn: entry deleted, disabled or moved, profile inactive, day skipped, or all its actions edited.
+     * Compares occurrence keys (local date and time), so a time zone change does not matter. Unreadable
+     * stored actions of a planned occurrence give an empty list, which is reported as a failure.
+     */
+    private fun stillPlanned(row: ExecutionLogEntity, stored: List<ScheduleAction>, set: ScheduleSet): List<ScheduleAction>? {
+        val date = runCatching { LocalDate.parse(row.occurrenceKey.substringAfter('@').substringBefore('T')) }.getOrNull() ?: return null
+        val entry = ScheduleCalculator.entriesFor(date, set, includeEmpty = true)
+            .firstOrNull { (_, entry) -> entry.occurrenceKey(date) == row.occurrenceKey }?.second ?: return null
+        return stored.filter { it in entry.actions }.takeIf { it.isNotEmpty() || stored.isEmpty() }
     }
 
     /**
@@ -397,6 +419,7 @@ class ScheduleRunner @Inject constructor(
     companion object {
         const val MAX_ATTEMPTS = 3
         const val MIN_WINDOW_MINUTES = 5
+        private const val NOT_PLANNED = "not run: no longer planned"
         val MAX_LOOKBACK: Duration = Duration.ofHours(48)
         val STALE_RUNNING: Duration = Duration.ofMinutes(10)
     }
