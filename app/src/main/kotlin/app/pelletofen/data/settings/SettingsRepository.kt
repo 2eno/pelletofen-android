@@ -1,11 +1,14 @@
 package app.pelletofen.data.settings
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -60,7 +63,10 @@ data class AppSettings(
     }
 }
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = SettingsRepository.corruptionHandler,
+)
 
 @Singleton
 class SettingsRepository private constructor(private val store: DataStore<Preferences>) {
@@ -145,6 +151,16 @@ class SettingsRepository private constructor(private val store: DataStore<Prefer
     }
 
     companion object {
+        /**
+         * Replaces an unreadable settings file. The pause state is lost with it, so schedules stay
+         * paused until the user resumes them; otherwise a paused schedule could switch the stove on.
+         * Logs through Logcat only: [app.pelletofen.util.DebugLog] reads the settings itself.
+         */
+        internal val corruptionHandler = ReplaceFileCorruptionHandler { e ->
+            Log.w("Pelletofen", "settings reset, schedules paused: ${e.javaClass.simpleName}")
+            preferencesOf(Keys.paused to true)
+        }
+
         /** For tests: a repository backed by any DataStore. */
         fun forTesting(store: DataStore<Preferences>) = SettingsRepository(store)
     }

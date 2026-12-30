@@ -85,6 +85,9 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
 - Ausführung über `AlarmManager.setExactAndAllowWhileIdle` und WorkManager mit Wiederholung bei
   Fehlern. Nach Neustart, App-Update und Zeit- oder Zeitzonenwechsel werden die Alarme neu geplant,
   eine periodische Überwachung dient als Sicherheitsnetz.
+- Ist die Einstellungsdatei beschädigt, wird sie durch die Standardwerte ersetzt (Expertenansicht
+  aus, übrige Einstellungen wie Demo-Modus oder Ofenauswahl zurückgesetzt). **Die Zeitpläne sind dann
+  pausiert**, bis sie im Tab „Zeitpläne“ wieder eingeschaltet werden. Profile und Verlauf bleiben erhalten.
 - Verpasste Aktionen werden beim nächsten Start einmalig nachgeholt, wenn sie höchstens X Minuten
   alt sind (einstellbar). Sonst stehen sie als „verpasst“ im Protokoll. Von mehreren verpassten
   Aktionen gleicher Art wird nur die letzte ausgeführt.
@@ -196,7 +199,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 250 Tests im Kern,
-76 Cloud-Tests (MockWebServer), 247 App-Tests.
+76 Cloud-Tests (MockWebServer), 249 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|
