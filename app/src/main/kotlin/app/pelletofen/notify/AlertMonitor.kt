@@ -31,7 +31,8 @@ object AlarmClassifier {
 
 /**
  * Turns readings into notifications: alarm (with clear text), ignition failed, pellets low/empty,
- * stove offline. Each condition is notified once until it is gone; a refused notification is retried on the next reading.
+ * stove offline or not monitored (login rejected, cloud error).
+ * Each condition is notified once until it is gone; a refused notification is retried on the next reading.
  */
 @Singleton
 class AlertMonitor @Inject constructor(
@@ -89,17 +90,24 @@ class AlertMonitor @Inject constructor(
     }
 
     override suspend fun onReadFailed(device: StoveDevice, error: Throwable) = mutex.withLock {
-        if (error !is StoveException.StoveNotResponding && error !is StoveException.Network) return@withLock
+        if (error !is StoveException) return@withLock
+        val (title, text) = when (error) {
+            is StoveException.StoveNotResponding -> R.string.notify_offline_title to R.string.notify_offline_text
+            is StoveException.Network -> R.string.notify_offline_title to R.string.notify_offline_cloud_text
+            is StoveException.InvalidCredentials, is StoveException.NotLoggedIn ->
+                R.string.notify_not_monitored_title to R.string.notify_offline_login_text
+            is StoveException.Http, is StoveException.Protocol ->
+                R.string.notify_not_monitored_title to R.string.notify_offline_error_text
+            is StoveException.WriteNotConfirmed -> return@withLock // not a read error
+        }
         val old = db.cache().alertState(device.key) ?: AlertStateEntity(device.key)
         val failures = old.consecutiveFailures + 1
         var offline = old.offline
         if (!offline && failures >= OFFLINE_AFTER_FAILURES) {
             offline = notifier.notify(
                 NotificationType.OFFLINE,
-                context.getString(R.string.notify_offline_title, device.name),
-                context.getString(
-                    if (error is StoveException.Network) R.string.notify_offline_cloud_text else R.string.notify_offline_text,
-                ),
+                context.getString(title, device.name),
+                context.getString(text),
                 device.key,
             )
         }

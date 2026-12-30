@@ -185,6 +185,9 @@
     <string name="notify_offline_title">Stove offline: %1$s</string>
     <string name="notify_offline_text">The stove no longer answers via the cloud (check the Wi-Fi module or power).</string>
     <string name="notify_offline_cloud_text">The cloud cannot be reached. The state of the stove is unknown.</string>
+    <string name="notify_not_monitored_title">Stove not monitored: %1$s</string>
+    <string name="notify_offline_login_text">Login rejected, the stove is not being monitored. Please log in again.</string>
+    <string name="notify_offline_error_text">The cloud reports an error, the stove is not being monitored.</string>
     <string name="notify_schedule_failed_title">Schedule action failed</string>
     <string name="notify_schedule_failed_text">Profile “%1$s”: %2$s</string>
     <string name="notify_schedule_paused_title">Schedule paused because of an alarm</string>
