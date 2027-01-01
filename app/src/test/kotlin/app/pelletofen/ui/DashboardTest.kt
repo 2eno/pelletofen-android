@@ -3,6 +3,7 @@ package app.pelletofen.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +15,10 @@ import app.pelletofen.core.backend.StoveException
 import app.pelletofen.core.command.StoveCommand
 import app.pelletofen.core.register.RegisterMap
 import app.pelletofen.core.register.StoveReading
+import app.pelletofen.core.schedule.Occurrence
+import app.pelletofen.core.schedule.Profile
+import app.pelletofen.core.schedule.ScheduleAction
+import app.pelletofen.core.schedule.ScheduleEntry
 import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.repo.CommandProgress
 import app.pelletofen.data.settings.AppSettings
@@ -22,6 +27,10 @@ import app.pelletofen.ui.dashboard.DashboardContent
 import app.pelletofen.ui.dashboard.DashboardUi
 import app.pelletofen.ui.theme.PelletTheme
 import java.math.BigDecimal
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlin.test.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -63,6 +72,7 @@ class DashboardTest {
     }
 
     private val actions = Recorder()
+    private val today = LocalDate.of(2026, 12, 1)
 
     private fun show(ui: DashboardUi, confirmToggle: Boolean = false) {
         compose.setContent {
@@ -172,6 +182,37 @@ class DashboardTest {
     @Test fun fahrenheitDisplay() {
         show(DashboardUi(Fixtures.state(), AppSettings(temperatureUnit = app.pelletofen.data.settings.TemperatureUnit.FAHRENHEIT)))
         compose.onNodeWithText("Soll: 149 °F").assertExists()
+    }
+
+    private fun occurrence(daysAhead: Long, on: Boolean): Occurrence {
+        val entry = ScheduleEntry(1, 1, DayOfWeek.entries.toSet(), LocalTime.of(22, 30), listOf(ScheduleAction.Power(on)))
+        val date = today.plusDays(daysAhead)
+        return Occurrence(entry, Profile(1, "Werktag", active = true), date, date.atTime(entry.time).atZone(ZoneId.systemDefault()).toInstant())
+    }
+
+    @Test fun nextActionToday() {
+        show(DashboardUi(Fixtures.state(), next = occurrence(0, on = false), today = today))
+        compose.onNodeWithTag("next_action").assertIsDisplayed().assertTextEquals("Nächste: heute 22:30, Aus")
+    }
+
+    @Test fun nextActionTomorrow() {
+        show(DashboardUi(Fixtures.state(), next = occurrence(1, on = true), today = today))
+        compose.onNodeWithTag("next_action").assertTextEquals("Nächste: morgen 22:30, Ein")
+    }
+
+    @Test fun nextActionOnALaterDayShowsTheDate() {
+        show(DashboardUi(Fixtures.state(), next = occurrence(3, on = true), today = today))
+        compose.onNodeWithTag("next_action").assertTextContains("Fr 04.12.", substring = true)
+    }
+
+    @Test fun pausedSchedulesAreShown() {
+        show(DashboardUi(Fixtures.state(), schedulesPaused = true, today = today))
+        compose.onNodeWithTag("next_action").assertIsDisplayed().assertTextEquals("Zeitpläne pausiert")
+    }
+
+    @Test fun noLineWithoutActiveEntries() {
+        show(DashboardUi(Fixtures.state(), today = today))
+        compose.onNodeWithTag("next_action").assertDoesNotExist()
     }
 
     @Test fun roomSetpointH2oIsShownWithHint() {

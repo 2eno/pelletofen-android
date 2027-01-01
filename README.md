@@ -41,6 +41,8 @@ Die Screenshots stammen aus den Screenshot-Tests mit dem simulierten Demo-Ofen.
   Pelletreserve, Raum-Ist/-Soll (falls vorhanden), Betriebsstunden, Abgasgebläse, Unterdruck.
 - Pull-to-refresh, automatische Aktualisierung (Standard 5 Min., einstellbar), nach Befehlen
   schnelles Nachlesen bis zur Bestätigung. Hinweise bei „Ofen offline“, Cloud-Fehlern und veralteten Werten.
+- Eine Zeile zeigt die nächste Zeitplan-Aktion des gewählten Ofens („Nächste: heute 22:30, Aus“) oder
+  „Zeitpläne pausiert“. Ohne anstehende Aktion erscheint nichts. Nur Anzeige.
 
 **Ofen-Einstellungen (zur Laufzeit aus der Registerkarte gebaut)**
 - Jedes beschreibbare Register (`…_set`) als Schalter, Auswahl (`enc_val`) oder Zahl, mit Einheit
@@ -207,7 +209,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 250 Tests im Kern,
-76 Cloud-Tests (MockWebServer), 268 App-Tests.
+76 Cloud-Tests (MockWebServer), 278 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|

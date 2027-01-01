@@ -83,6 +83,11 @@
     <string name="dash_alarm_title">Stove alarm</string>
     <string name="dash_alarm_hint">Schedule actions are paused until the alarm has been fixed and acknowledged at the stove.</string>
     <string name="dash_alarm_schedules">Go to schedules</string>
+    <string name="dash_next_action">Next: %1$s %2$s, %3$s</string>
+    <string name="dash_next_today">today</string>
+    <string name="dash_next_tomorrow">tomorrow</string>
+    <string name="dash_next_date_pattern">MMM d</string>
+    <string name="dash_schedules_paused">Schedules paused</string>
     <string name="dash_demo_hint">Demo mode: all values come from a simulated stove.</string>
     <string name="dash_no_device">No stove was found in the account.</string>
     <string name="dash_loading_devices">Loading stoves …</string>

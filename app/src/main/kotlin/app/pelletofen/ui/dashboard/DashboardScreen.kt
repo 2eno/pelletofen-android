@@ -66,6 +66,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.pelletofen.R
 import app.pelletofen.core.command.StoveCommand
 import app.pelletofen.core.register.RegisterDef
+import app.pelletofen.core.schedule.ScheduleTargets
 import app.pelletofen.core.stove.StoveKeys
 import app.pelletofen.core.stove.StoveState
 import app.pelletofen.core.stove.StoveView
@@ -82,8 +83,11 @@ import app.pelletofen.ui.components.errorText
 import app.pelletofen.ui.components.relativeTime
 import app.pelletofen.ui.components.stateColors
 import app.pelletofen.ui.components.stateLabel
+import app.pelletofen.ui.schedule.actionsLabel
+import app.pelletofen.ui.schedule.dayShort
 import java.time.Duration
 import java.time.Instant
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 @Composable
@@ -208,6 +212,9 @@ fun DashboardContent(
                         Banner(Icons.Outlined.ErrorOutline, stringResource(R.string.dash_error_title), errorText(stove.error), actions::refresh)
                     }
                 }
+                if (stove.selected != null && (ui.schedulesPaused || ui.next != null)) {
+                    item(span = StaggeredGridItemSpan.FullLine) { NextAction(ui) }
+                }
                 when {
                     stove.selected == null -> item(span = StaggeredGridItemSpan.FullLine) { NoDevice(stove.loadingDevices, actions::reloadDevices) }
                     view == null -> item(span = StaggeredGridItemSpan.FullLine) { Loading(stove.refreshing) }
@@ -265,6 +272,25 @@ fun DashboardContent(
             dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+}
+
+/** One line about what the schedules do next (display only). */
+@Composable
+private fun NextAction(ui: DashboardUi) {
+    val next = ui.next
+    val text = if (next == null) {
+        stringResource(R.string.dash_schedules_paused)
+    } else {
+        val day = when (next.date) {
+            ui.today -> stringResource(R.string.dash_next_today)
+            ui.today.plusDays(1) -> stringResource(R.string.dash_next_tomorrow)
+            else -> dayShort(next.date.dayOfWeek) + " " + DateTimeFormatter.ofPattern(stringResource(R.string.dash_next_date_pattern)).format(next.date)
+        }
+        val targets = ui.stove.map?.let { ScheduleTargets.resolve(it, ui.stove.reading) }
+        val actions = actionsLabel(next.entry.actions, ui.settings.temperatureUnit, targets, ui.settings.language)
+        stringResource(R.string.dash_next_action, day, Times.time(next.instant), actions)
+    }
+    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("next_action"))
 }
 
 @Composable

@@ -100,6 +100,11 @@
     <string name="dash_alarm_title">Alarm am Ofen</string>
     <string name="dash_alarm_hint">Zeitplan-Aktionen sind pausiert, bis der Alarm am Ofen behoben und quittiert ist.</string>
     <string name="dash_alarm_schedules">Zu den Zeitplänen</string>
+    <string name="dash_next_action">Nächste: %1$s %2$s, %3$s</string>
+    <string name="dash_next_today">heute</string>
+    <string name="dash_next_tomorrow">morgen</string>
+    <string name="dash_next_date_pattern">dd.MM.</string>
+    <string name="dash_schedules_paused">Zeitpläne pausiert</string>
     <string name="dash_demo_hint">Demo-Modus: Alle Werte stammen von einem simulierten Ofen.</string>
     <string name="dash_no_device">Im Konto ist kein Ofen gefunden worden.</string>
     <string name="dash_loading_devices">Öfen werden geladen …</string>
