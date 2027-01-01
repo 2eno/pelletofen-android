@@ -211,6 +211,10 @@
     <string name="notify_schedule_failed_text">Profil „%1$s“: %2$s</string>
     <string name="notify_schedule_paused_title">Zeitplan pausiert wegen Alarm</string>
     <string name="notify_schedule_paused_text">Profil „%1$s“ wurde nicht ausgeführt, weil am Ofen ein Alarm ansteht: %2$s</string>
+    <string name="notify_schedule_on_not_allowed">Nicht eingeschaltet: Im aktuellen Betriebszustand nicht erlaubt. Bitte den Ofen prüfen.</string>
+    <string name="notify_schedule_off_not_allowed">Nicht ausgeschaltet: Im aktuellen Betriebszustand nicht erlaubt. Bitte den Ofen prüfen.</string>
+    <string name="notify_schedule_on_not_supported">Nicht eingeschaltet: Die Registerkarte des Ofens nennt keinen Wert zum Einschalten. Bitte den Ofen prüfen.</string>
+    <string name="notify_schedule_off_not_supported">Nicht ausgeschaltet: Die Registerkarte des Ofens nennt keinen Wert zum Ausschalten. Bitte den Ofen prüfen.</string>
     <string name="notify_schedule_missed_title">Zeitplan verpasst: %1$s</string>
     <plurals name="notify_schedule_missed_text">
         <item quantity="one">%1$d Eintrag wurde nicht ausgeführt: Profil „%2$s“, %3$s. Bitte den Zustand des Ofens prüfen.</item>

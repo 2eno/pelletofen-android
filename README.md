@@ -115,6 +115,9 @@ nachgeholt, solange der Zustand anhält. „Pellets knapp“ und „Ofen offline
 sobald die Reserve nicht mehr erreicht ist bzw. der Ofen wieder antwortet; Alarm-Meldungen bleiben. Verpasste Zeitplan-Einträge (Handy aus
 oder offline, Nachholfenster vorbei) meldet der Kanal „Zeitplan fehlgeschlagen“ gesammelt: eine
 Benachrichtigung je Ofen und Durchlauf mit Anzahl sowie Profil und Zeit des letzten Eintrags.
+Wird ein geplantes Ein oder Aus nicht ausgeführt, weil der Ofen es im aktuellen Betriebszustand nicht
+erlaubt oder die Registerkarte keinen Wert dafür nennt, meldet derselbe Kanal den Grund (Protokoll:
+„übersprungen“, kein neuer Versuch). War der Ofen schon im gewünschten Zustand, kommt keine Meldung.
 
 **Weiteres**
 - Home-Screen-Widget (Glance) mit Status, Wassertemperatur, Aktualisieren und Ein/Aus. Ein/Aus öffnet
@@ -204,7 +207,7 @@ denn Google erlaubt `USE_EXACT_ALARM` nur für Wecker- und Kalender-Apps.
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # PNGs in app/screenshots
 ```
 Die Tests laufen ohne Gerät auf der JVM, Android-Teile mit Robolectric. Stand: 250 Tests im Kern,
-76 Cloud-Tests (MockWebServer), 261 App-Tests.
+76 Cloud-Tests (MockWebServer), 268 App-Tests.
 
 | Bereich | Was geprüft wird |
 |---|---|

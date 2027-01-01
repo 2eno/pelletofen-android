@@ -10,7 +10,9 @@ import app.pelletofen.MainActivity
 import app.pelletofen.MutableClock
 import app.pelletofen.TestGraph
 import app.pelletofen.core.backend.StoveDevice
+import app.pelletofen.core.command.RegisterWrite
 import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.demo.DemoStove
 import app.pelletofen.core.schedule.ScheduleAction
 import app.pelletofen.core.schedule.ScheduleEntry
 import app.pelletofen.core.stove.StoveState
@@ -61,9 +63,16 @@ class ScheduleRunnerTest {
 
     /** Number of successful stove reads. */
     @Volatile private var reads = 0
+
+    /** Runs once right after the next stove read, so the stove can change before a command is checked. */
+    @Volatile private var afterRead: (suspend () -> Unit)? = null
     private val readGate = object : ReadingListener {
         override suspend fun onReading(device: StoveDevice, view: StoveView) {
             reads++
+            afterRead?.let {
+                afterRead = null
+                it()
+            }
             val reached = holdRead ?: return
             holdRead = null
             reached.complete(Unit)
@@ -223,6 +232,7 @@ class ScheduleRunnerTest {
         graph.runner.run()
         assertEquals(ExecResult.ALREADY_SET.name, log().single().result)
         assertEquals(0, eepromWrites())
+        assertTrue(notifications().isEmpty())
     }
 
     @Test fun alarmPausesAndNotifies() = runBlocking<Unit> {
@@ -396,6 +406,120 @@ class ScheduleRunnerTest {
         graph.schedules.saveEntry(graph.schedules.load(deviceKey).entries.single().copy(time = LocalTime.of(5, 52)))
         graph.runner.run()
         assertEquals(ExecResult.SKIPPED.name, log().single().result)
+    }
+
+    private suspend fun turnOnAndWait() = graph.repository.execute(StoveCommand.TurnOn, deviceKey = deviceKey, awaitConfirmation = true)
+
+    /** Replaces the cached register map of the stove with a changed copy of the demo map. */
+    private suspend fun useMap(from: String, to: String) {
+        val json = DemoStove.registersJson
+        val changed = json.replace(Regex(from), to)
+        assertTrue(changed != json, "pattern not found: $from")
+        graph.repository.registerMap(graph.repository.state.selected!!)
+        val cached = graph.db.cache().registerMap(deviceKey)!!
+        graph.repository.clearSessionData()
+        graph.db.cache().saveRegisterMap(cached.copy(json = changed))
+        graph.repository.reloadLocal()
+    }
+
+    /** The map without any state in which switching off is allowed. */
+    private suspend fun forbidOff() = useMap("""("reg_key"\s*:\s*"status_managed_off_enable"[^\[]*"enable_val"\s*:\s*)\[[^\]]*\]""", """$1[{"value":99}]""")
+
+    /** Runs twice at and after [time]: one skipped row, no write, exactly one notification with [text]. */
+    private suspend fun assertSkippedAndNotified(text: String, time: String = "06:00:10") {
+        val writesBefore = graph.demo.writeCalls
+        at(time)
+        graph.runner.run()
+        val row = log().single()
+        assertEquals(ExecResult.SKIPPED.name, row.result, row.message)
+        assertEquals(writesBefore, graph.demo.writeCalls)
+        val posted = notifications().single()
+        assertEquals("Zeitplan-Aktion fehlgeschlagen", posted.extras.getString("android.title"))
+        assertEquals("Profil „Werktag“: $text", posted.text())
+        assertEquals("schedule_failed", posted.channelId)
+        notificationManager().cancelAll()
+        at("06:05")
+        assertEquals(0, graph.runner.run().executed)
+        assertTrue(notifications().isEmpty())
+    }
+
+    @Test fun skippedOffOfARunningStoveIsNotifiedOnce() = runBlocking<Unit> {
+        forbidOff()
+        turnOnAndWait()
+        assertTrue(view().state.isRunning)
+        assertFalse(view().canTurnOff)
+        addEntry("06:00", ScheduleAction.Power(false))
+        assertSkippedAndNotified(OFF_NOT_ALLOWED)
+        assertTrue(view().state.isRunning)
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun skippedOffIsNotifiedInEnglish() = runBlocking<Unit> {
+        forbidOff()
+        turnOnAndWait()
+        addEntry("06:00", ScheduleAction.Power(false))
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(
+            "Profile “Werktag”: Not switched off: not allowed in the current operating state. Please check the stove.",
+            notifications().single().text(),
+        )
+    }
+
+    @Test fun skippedOnDuringFinalCleaningIsNotifiedOnce() = runBlocking<Unit> {
+        // final cleaning takes 30 s in the demo: it still runs when the entry is due
+        at("05:59:50")
+        turnOnAndWait()
+        graph.repository.execute(StoveCommand.TurnOff, deviceKey = deviceKey, awaitConfirmation = true)
+        assertEquals(StoveState.SHUTTING_DOWN, view().state)
+        addEntry("06:00", ScheduleAction.Power(true))
+        assertSkippedAndNotified("Nicht eingeschaltet: Im aktuellen Betriebszustand nicht erlaubt. Bitte den Ofen prüfen.")
+    }
+
+    @Test fun skippedOffWithoutOffValueIsNotifiedOnce() = runBlocking<Unit> {
+        useMap(""""description"\s*:\s*"(OFF|AUS|SPENTO)"""", """"description":"?"""")
+        turnOnAndWait()
+        assertTrue(view().offValue == null && view().state.isRunning)
+        addEntry("06:00", ScheduleAction.Power(false))
+        assertSkippedAndNotified("Nicht ausgeschaltet: Die Registerkarte des Ofens nennt keinen Wert zum Ausschalten. Bitte den Ofen prüfen.")
+    }
+
+    @Test fun offRejectedByTheCommandCheckIsNotifiedOnce() = runBlocking<Unit> {
+        turnOnAndWait()
+        addEntry("06:00", ScheduleAction.Power(false))
+        val writesBefore = graph.demo.writeCalls
+        // after the runner's read, switched off at the stove; the command check reads again
+        afterRead = {
+            val device = graph.repository.state.selected!!
+            val off = DemoStove.loadMap()["status_managed_get"]!!
+            graph.demo.write(device, listOf(RegisterWrite(off.key, off.offset, off.mask, 170, BigDecimal(170), eeprom = false)))
+            clock.advance(Duration.ofMinutes(2))
+        }
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(ExecResult.SKIPPED.name, log().single().result, log().single().message)
+        // only the write made by the test
+        assertEquals(writesBefore + 1, graph.demo.writeCalls)
+        assertEquals("Profil „Werktag“: $OFF_NOT_ALLOWED", notifications().single().text())
+    }
+
+    @Test fun skippedOffWithSetpointAlreadySetIsNotifiedOnceWithLocalizedReason() = runBlocking<Unit> {
+        forbidOff()
+        turnOnAndWait()
+        addEntry("06:00", ScheduleAction.WaterSetpoint(BigDecimal(65)), ScheduleAction.Power(false))
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(ExecResult.PARTIAL.name, log().single().result)
+        assertEquals("Profil „Werktag“: $OFF_NOT_ALLOWED", notifications().single().text())
+    }
+
+    @Test fun skippedExpertModeStaysSilent() = runBlocking<Unit> {
+        addEntry("06:00", ScheduleAction.SetMode("eco_stop_set", "1", expert = true))
+        at("06:00:10")
+        graph.runner.run()
+        assertEquals(ExecResult.SKIPPED.name, log().single().result)
+        assertTrue(notifications().isEmpty())
     }
 
     @Test fun skipTodayException() = runBlocking<Unit> {
@@ -609,7 +733,7 @@ class ScheduleRunnerTest {
         assertEquals(0, report.executed)
         assertFalse(report.retryPending)
         assertEquals(readsBefore, reads)
-        assertTrue(notifications().none { it.extras.getString("android.title") == "Zeitplan-Aktion fehlgeschlagen" })
+        assertTrue(notifications().isEmpty())
         assertEquals(StoveState.OFF, view().state)
     }
 
@@ -699,5 +823,9 @@ class ScheduleRunnerTest {
         assertTrue(row.message!!.contains("expert view is off"))
         assertEquals(0, BigDecimal.ZERO.compareTo(view().reading.value("eco_stop_set")))
         assertEquals(0, BigDecimal(70).compareTo(view().waterSetpoint?.value))
+    }
+
+    private companion object {
+        const val OFF_NOT_ALLOWED = "Nicht ausgeschaltet: Im aktuellen Betriebszustand nicht erlaubt. Bitte den Ofen prüfen."
     }
 }

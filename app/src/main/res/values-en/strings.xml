@@ -192,6 +192,10 @@
     <string name="notify_schedule_failed_text">Profile “%1$s”: %2$s</string>
     <string name="notify_schedule_paused_title">Schedule paused because of an alarm</string>
     <string name="notify_schedule_paused_text">Profile “%1$s” was not executed because the stove reports an alarm: %2$s</string>
+    <string name="notify_schedule_on_not_allowed">Not switched on: not allowed in the current operating state. Please check the stove.</string>
+    <string name="notify_schedule_off_not_allowed">Not switched off: not allowed in the current operating state. Please check the stove.</string>
+    <string name="notify_schedule_on_not_supported">Not switched on: the stove’s register map names no value for switching on. Please check the stove.</string>
+    <string name="notify_schedule_off_not_supported">Not switched off: the stove’s register map names no value for switching off. Please check the stove.</string>
     <string name="notify_schedule_missed_title">Schedule missed: %1$s</string>
     <plurals name="notify_schedule_missed_text">
         <item quantity="one">%1$d entry was not executed: profile “%2$s”, %3$s. Please check the state of the stove.</item>
