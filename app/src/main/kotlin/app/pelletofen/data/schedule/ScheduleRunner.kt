@@ -66,6 +66,7 @@ data class RunReport(val executed: Int, val retryPending: Boolean)
  * A failed write is not repeated blindly: the next attempt reads first and only sends what is
  * still missing. A retry drops every action that a later occurrence of the device has taken over
  * or that the user has withdrawn since (entry deleted, disabled or edited, profile off, day skipped).
+ * An on/off that the stove or its register map does not allow is skipped for good, so it is notified.
  */
 @Singleton
 class ScheduleRunner @Inject constructor(
@@ -243,11 +244,14 @@ class ScheduleRunner @Inject constructor(
         val attempts = row.attempts + 1
 
         // [notice]: text for the notification, if it differs from the (English) log message
-        suspend fun finish(result: ExecResult, message: String?, notice: String? = message): ExecResult {
+        // [powerSkipped]: on/off was not carried out, so even a skipped entry is notified
+        suspend fun finish(result: ExecResult, message: String?, notice: String? = message, powerSkipped: Boolean = false): ExecResult {
             val final = if (result == ExecResult.RETRY && attempts >= MAX_ATTEMPTS) ExecResult.FAILED else result
             db.log().update(row.copy(result = final.name, message = message, attempts = attempts, executedAt = clock.millis()))
             log.i("schedule ${row.occurrenceKey}: $final ${message ?: ""}")
-            if (final in setOf(ExecResult.FAILED, ExecResult.UNCONFIRMED, ExecResult.PARTIAL, ExecResult.PAUSED_ALARM)) {
+            if (final in setOf(ExecResult.FAILED, ExecResult.UNCONFIRMED, ExecResult.PARTIAL, ExecResult.PAUSED_ALARM) ||
+                (powerSkipped && final == ExecResult.SKIPPED)
+            ) {
                 notifyFailure(row.profileName, notice, final == ExecResult.PAUSED_ALARM)
             }
             return final
@@ -285,27 +289,55 @@ class ScheduleRunner @Inject constructor(
         }
 
         // 2. on/off, only if the current state allows it
-        actions.filterIsInstance<ScheduleAction.Power>().firstOrNull()?.let { power ->
-            val current = stoves.lastView(deviceKey) ?: view
-            val unsupported = missingValue(current, power.on)
-            outcomes += when {
-                current.alarmActive -> ExecResult.PAUSED_ALARM
-                power.on && current.state.isRunning -> ExecResult.ALREADY_SET
-                !power.on && (current.state == StoveState.OFF || current.state == StoveState.SHUTTING_DOWN) -> ExecResult.ALREADY_SET
-                unsupported != null -> ExecResult.SKIPPED.also { messages += unsupported }
-                power.on && !current.canTurnOn -> ExecResult.SKIPPED.also { messages += "on not allowed in state ${current.statusTextEnglish}" }
-                !power.on && !current.canTurnOff -> ExecResult.SKIPPED.also { messages += "off not allowed in state ${current.statusTextEnglish}" }
-                else -> {
-                    val (result, message) = outcome(
-                        stoves.execute(if (power.on) StoveCommand.TurnOn else StoveCommand.TurnOff, CommandSource.SCHEDULE, deviceKey),
-                    )
-                    message?.let { messages += it }
-                    result
-                }
+        val power = actions.filterIsInstance<ScheduleAction.Power>().firstOrNull()?.let { switchPower(deviceKey, it, view) }
+        power?.let { step ->
+            outcomes += step.result
+            step.message?.let { messages += it }
+        }
+        val notices = messages.map {
+            when (it) {
+                limitMessage -> context.getString(R.string.reject_eeprom_limit)
+                power?.message -> power?.notice?.let(context::getString) ?: it
+                else -> it
             }
         }
-        val notices = messages.map { if (it == limitMessage) context.getString(R.string.reject_eeprom_limit) else it }
-        return finish(combine(outcomes), messages.joinToString("; ").ifBlank { null }, notices.joinToString("; ").ifBlank { null })
+        return finish(
+            combine(outcomes),
+            messages.joinToString("; ").ifBlank { null },
+            notices.joinToString("; ").ifBlank { null },
+            powerSkipped = power?.notice != null,
+        )
+    }
+
+    /** Result of the on/off step. [notice]: localized reason if the stove or its map does not allow it. */
+    private data class PowerStep(val result: ExecResult, val message: String? = null, val notice: Int? = null)
+
+    private suspend fun switchPower(deviceKey: String, power: ScheduleAction.Power, view: StoveView): PowerStep {
+        val current = stoves.lastView(deviceKey) ?: view
+        val unsupported = missingValue(current, power.on)
+        val notAllowed = if (power.on) R.string.notify_schedule_on_not_allowed else R.string.notify_schedule_off_not_allowed
+        val notSupported = if (power.on) R.string.notify_schedule_on_not_supported else R.string.notify_schedule_off_not_supported
+
+        fun skip(message: String, notice: Int) = PowerStep(ExecResult.SKIPPED, message, notice)
+        return when {
+            current.alarmActive -> PowerStep(ExecResult.PAUSED_ALARM)
+            power.on && current.state.isRunning -> PowerStep(ExecResult.ALREADY_SET)
+            !power.on && (current.state == StoveState.OFF || current.state == StoveState.SHUTTING_DOWN) -> PowerStep(ExecResult.ALREADY_SET)
+            unsupported != null -> skip(unsupported, notSupported)
+            power.on && !current.canTurnOn -> skip("on not allowed in state ${current.statusTextEnglish}", notAllowed)
+            !power.on && !current.canTurnOff -> skip("off not allowed in state ${current.statusTextEnglish}", notAllowed)
+            else -> {
+                val executed = stoves.execute(if (power.on) StoveCommand.TurnOn else StoveCommand.TurnOff, CommandSource.SCHEDULE, deviceKey)
+                val (result, message) = outcome(executed)
+                // the command check can still refuse what the view above allowed
+                val notice = when ((executed as? CommandResult.Rejected)?.reason?.reason) {
+                    CommandRejected.Reason.NOT_ALLOWED_IN_STATE -> notAllowed
+                    CommandRejected.Reason.NOT_SUPPORTED -> notSupported
+                    else -> null
+                }
+                PowerStep(result, message, notice)
+            }
+        }
     }
 
     /** Log message if the register map does not name the value for switching on or off, else null. */
