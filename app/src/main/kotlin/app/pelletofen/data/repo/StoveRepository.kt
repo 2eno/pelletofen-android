@@ -301,8 +301,11 @@ class StoveRepository @Inject constructor(
         val id = commandIds.incrementAndGet()
         val started = clock.instant()
         fun progress(phase: CommandProgress.Phase, error: Throwable? = null, over: Boolean = false) {
-            if (source != CommandSource.SCHEDULE && state.selectedKey == key) {
-                _state.update { it.copy(command = CommandProgress(id, key, command, phase, started, error, over)) }
+            if (source == CommandSource.SCHEDULE) return
+            _state.update {
+                // only SENDING takes over the status; a superseded or dismissed command reports nothing
+                val owns = phase == CommandProgress.Phase.SENDING || it.command?.id == id
+                if (owns && it.selectedKey == key) it.copy(command = CommandProgress(id, key, command, phase, started, error, over)) else it
             }
         }
         progress(CommandProgress.Phase.SENDING)
@@ -370,7 +373,13 @@ class StoveRepository @Inject constructor(
         var last: StoveView? = null
         repeat(attempts) { attempt ->
             delay(if (attempt == 0) timing.firstConfirmDelay.toMillis() else interval.toMillis())
-            val v = runCatching { refresh(key) }.getOrNull() ?: return@repeat
+            val v = try {
+                refresh(key)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@repeat
+            }
             last = v
             if (CommandPlanner.isConfirmed(command, v)) return CommandResult.Confirmed(v)
         }
