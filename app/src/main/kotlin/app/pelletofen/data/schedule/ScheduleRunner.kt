@@ -165,7 +165,7 @@ class ScheduleRunner @Inject constructor(
         if (kept.isEmpty()) {
             logFinal(deviceKey, o, o.entry.actions, ExecResult.SKIPPED, PLANNED_LATE)
         } else {
-            // the next run treats it like any other open attempt
+            // the next run merges it with the other open attempts and due occurrences by time
             insertRow(deviceKey, o, kept, ExecResult.RETRY, null)
         }
     }
@@ -194,7 +194,7 @@ class ScheduleRunner @Inject constructor(
         val stale = db.log().withResult(deviceKey, ExecResult.RUNNING.name).filter {
             Duration.between(Instant.ofEpochMilli(it.scheduledAt), now) > STALE_RUNNING
         }
-        return (db.log().withResult(deviceKey, ExecResult.RETRY.name) + stale).sortedWith(compareBy({ it.scheduledAt }, { it.entryId }))
+        return (db.log().withResult(deviceKey, ExecResult.RETRY.name) + stale).sortedBy { it.slot }
     }
 
     private fun catchUpWindow(s: AppSettings): Duration = Duration.ofMinutes(s.catchUpMinutes.coerceAtLeast(MIN_WINDOW_MINUTES).toLong())
@@ -205,15 +205,17 @@ class ScheduleRunner @Inject constructor(
         val s = settings.current()
         val now = clock.instant()
         val window = catchUpWindow(s)
-        val set = schedules.load(deviceKey)
-        val stored = db.log().checkpoint(deviceKey)?.let(Instant::ofEpochMilli)
-        val checkpoint = stored ?: now.minus(window)
-        // first run: keep the start of its window, so an interrupted run does not move it
-        if (stored == null) saveCheckpoint(deviceKey, checkpoint)
-        // read before the log rows are checked below: a concurrent [change] can then not put an occurrence in both lists
-        val retries = pendingRows(deviceKey, now)
-        val due = ScheduleCalculator.occurrences(set, lookback(checkpoint, now), now, clock.zone, includeEmpty = true)
-            .filter { db.log().byKey(it.key) == null }
+        // one snapshot: a concurrent [change] must not hide an occurrence that replaces an earlier one
+        val (set, retries, due) = db.withTransaction {
+            val set = schedules.load(deviceKey)
+            val stored = db.log().checkpoint(deviceKey)?.let(Instant::ofEpochMilli)
+            val checkpoint = stored ?: now.minus(window)
+            // first run: keep the start of its window, so an interrupted run does not move it
+            if (stored == null) saveCheckpoint(deviceKey, checkpoint)
+            val due = ScheduleCalculator.occurrences(set, lookback(checkpoint, now), now, clock.zone, includeEmpty = true)
+                .filter { db.log().byKey(it.key) == null }
+            Triple(set, pendingRows(deviceKey, now), due)
+        }
         // The checkpoint only advances once every due occurrence has a log row. An interrupted run
         // (cancelled worker, process death) finds the others again; byKey skips the logged ones.
         if (due.isEmpty() && retries.isEmpty()) {
@@ -227,44 +229,82 @@ class ScheduleRunner @Inject constructor(
             return RunReport(0, false)
         }
 
+        // A row without an attempt was only stored by [change]: outside the window it is missed like any other occurrence.
+        val (expired, waiting) = openAttempts(retries, set, now).partition { (row, _) ->
+            row.result == ExecResult.RETRY.name && row.attempts == 0 && isTooLate(row, now, window)
+        }
+        expired.forEach { (row, _) -> db.log().update(row.copy(result = ExecResult.MISSED.name, executedAt = now.toEpochMilli())) }
         val plan = CatchUpPlanner.plan(due, now, window)
         plan.missed.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.MISSED, null) }
         plan.superseded.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.SUPERSEDED, null) }
-        notifyMissed(deviceKey, deviceName, plan.missed)
+        notifyMissed(deviceKey, deviceName, plan.missed.map { it.instant to it.profile.name } + expired.map { (row, _) -> row.instant to row.profileName })
+
+        // Waiting rows and due occurrences are one sequence: the later action replaces the earlier one, whichever list it is in.
+        val runs = plan.run.mapNotNull { run ->
+            val later = waiting.filter { (row, _) -> row.slot > run.occurrence.slot }.flatMap { it.actions }.map { it.groupKey }.toSet()
+            val open = run.actions.filter { it.groupKey !in later }
+            if (open.isEmpty() && run.actions.isNotEmpty()) {
+                logFinal(deviceKey, run.occurrence, run.occurrence.entry.actions, ExecResult.SUPERSEDED, null)
+                null
+            } else {
+                run.copy(actions = open)
+            }
+        }
+        val steps = waiting.map { Step(it.row.slot) { retry(it, runs, now, window) } } +
+            runs.map { run -> Step(run.occurrence.slot) { startRow(deviceKey, run)?.let { execute(deviceKey, it, run.actions) } } }
 
         var executed = 0
         var retryPending = false
-        // retries of earlier runs first (they are older)
-        for (row in retries) {
-            val stored = ScheduleAction.decode(row.actions)
-            val actions = stillPlanned(row, stored, set)
-            if (actions == null) {
-                db.log().update(row.copy(result = ExecResult.SKIPPED.name, executedAt = now.toEpochMilli(), message = NOT_PLANNED))
-                log.i("schedule ${row.occurrenceKey}: ${ExecResult.SKIPPED} $NOT_PLANNED")
-                continue
-            }
-            val open = notTakenOver(row, actions, plan.run)
-            if (open.isEmpty() && actions.isNotEmpty()) {
-                db.log().update(row.copy(result = ExecResult.SUPERSEDED.name, executedAt = now.toEpochMilli()))
-                continue
-            }
-            if (Duration.between(Instant.ofEpochMilli(row.scheduledAt), now) > window) {
-                db.log().update(row.copy(result = ExecResult.FAILED.name, executedAt = now.toEpochMilli(), message = "too late for another attempt"))
-                notifyFailure(row.profileName, row.message)
-                continue
-            }
-            val r = execute(deviceKey, row.copy(actions = ScheduleAction.encode(open)), open)
-            executed++
-            retryPending = retryPending || r == ExecResult.RETRY
-        }
-        for (run in plan.run) {
-            val row = startRow(deviceKey, run) ?: continue
-            val r = execute(deviceKey, row, run.actions)
+        for (step in steps.sortedBy { it.slot }) {
+            val r = step.run() ?: continue
             executed++
             retryPending = retryPending || r == ExecResult.RETRY
         }
         saveCheckpoint(deviceKey, now)
         return RunReport(executed, retryPending)
+    }
+
+    /** Place of an occurrence in the plan; of two actions of the same kind the one with the later slot counts. */
+    private data class Slot(val at: Long, val entryId: Long) : Comparable<Slot> {
+        override fun compareTo(other: Slot): Int = compareValuesBy(this, other, { it.at }, { it.entryId })
+    }
+
+    private val ExecutionLogEntity.slot get() = Slot(scheduledAt, entryId)
+    private val ExecutionLogEntity.instant: Instant get() = Instant.ofEpochMilli(scheduledAt)
+    private val Occurrence.slot get() = Slot(instant.toEpochMilli(), entry.id)
+
+    /** An earlier [row] that is attempted again, with those of its actions that are still planned. */
+    private data class OpenAttempt(val row: ExecutionLogEntity, val actions: List<ScheduleAction>)
+
+    /** One occurrence to carry out; [run] returns null if nothing was attempted. */
+    private class Step(val slot: Slot, val run: suspend () -> ExecResult?)
+
+    private fun isTooLate(row: ExecutionLogEntity, now: Instant, window: Duration) = Duration.between(row.instant, now) > window
+
+    /** The [rows] that are still planned; the others are logged as skipped. */
+    private suspend fun openAttempts(rows: List<ExecutionLogEntity>, set: ScheduleSet, now: Instant): List<OpenAttempt> = rows.mapNotNull { row ->
+        val actions = stillPlanned(row, ScheduleAction.decode(row.actions), set)
+        if (actions == null) {
+            db.log().update(row.copy(result = ExecResult.SKIPPED.name, executedAt = now.toEpochMilli(), message = NOT_PLANNED))
+            log.i("schedule ${row.occurrenceKey}: ${ExecResult.SKIPPED} $NOT_PLANNED")
+        }
+        actions?.let { OpenAttempt(row, it) }
+    }
+
+    /** Attempts a row again, unless later occurrences have taken over all its actions or it is too late. */
+    private suspend fun retry(attempt: OpenAttempt, planned: List<PlannedRun>, now: Instant, window: Duration): ExecResult? {
+        val (row, actions) = attempt
+        val open = notTakenOver(row, actions, planned)
+        if (open.isEmpty() && actions.isNotEmpty()) {
+            db.log().update(row.copy(result = ExecResult.SUPERSEDED.name, executedAt = now.toEpochMilli()))
+            return null
+        }
+        if (isTooLate(row, now, window)) {
+            db.log().update(row.copy(result = ExecResult.FAILED.name, executedAt = now.toEpochMilli(), message = "too late for another attempt"))
+            notifyFailure(row.profileName, row.message)
+            return null
+        }
+        return execute(row.deviceKey, row.copy(actions = ScheduleAction.encode(open)), open)
     }
 
     /**
@@ -287,10 +327,10 @@ class ScheduleRunner @Inject constructor(
      */
     private suspend fun notTakenOver(row: ExecutionLogEntity, actions: List<ScheduleAction>, planned: List<PlannedRun>): List<ScheduleAction> {
         val logged = db.log().recent(row.deviceKey)
-            .filter { it.scheduledAt > row.scheduledAt || (it.scheduledAt == row.scheduledAt && it.entryId > row.entryId) }
+            .filter { it.slot > row.slot }
             .filter { it.message != PLANNED_LATE }
             .flatMap { ScheduleAction.decode(it.actions) }
-        val later = (logged + planned.flatMap { it.actions }).map { it.groupKey }.toSet()
+        val later = (logged + planned.filter { it.occurrence.slot > row.slot }.flatMap { it.actions }).map { it.groupKey }.toSet()
         return actions.filter { it.groupKey !in later }
     }
 
@@ -532,15 +572,15 @@ class ScheduleRunner @Inject constructor(
         notifier.notify(NotificationType.SCHEDULE_FAILED, title, text, tag = "schedule", openSchedules = true)
     }
 
-    /** One summary per stove and run. Its own tag keeps it from replacing a failure notification. */
-    private suspend fun notifyMissed(deviceKey: String, deviceName: String, missed: List<Occurrence>) {
-        val latest = missed.maxByOrNull { it.instant } ?: return
+    /** One summary per stove and run; [missed] holds time and profile name. Its own tag keeps it from replacing a failure notification. */
+    private suspend fun notifyMissed(deviceKey: String, deviceName: String, missed: List<Pair<Instant, String>>) {
+        val (latest, profile) = missed.maxByOrNull { (instant, _) -> instant } ?: return
         val resources = context.resources
         val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
             .withLocale(resources.configuration.locales[0])
-            .format(latest.instant.atZone(clock.zone))
+            .format(latest.atZone(clock.zone))
         val title = context.getString(R.string.notify_schedule_missed_title, deviceName)
-        val text = resources.getQuantityString(R.plurals.notify_schedule_missed_text, missed.size, missed.size, latest.profile.name, time)
+        val text = resources.getQuantityString(R.plurals.notify_schedule_missed_text, missed.size, missed.size, profile, time)
         notifier.notify(NotificationType.SCHEDULE_FAILED, title, text, tag = "schedule_missed/$deviceKey", openSchedules = true)
     }
 

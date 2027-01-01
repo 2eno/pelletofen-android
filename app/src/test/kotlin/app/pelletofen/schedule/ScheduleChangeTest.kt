@@ -1,7 +1,11 @@
 package app.pelletofen.schedule
 
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
 import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
 import app.pelletofen.MutableClock
 import app.pelletofen.TestGraph
 import app.pelletofen.core.backend.StoveDevice
@@ -62,7 +66,9 @@ class ScheduleChangeTest {
     }
 
     @Before fun setUp() = runBlocking<Unit> {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         graph = TestGraph(clock = clock, listeners = setOf(readGate))
+        graph.notifier.createChannels()
         graph.session.startDemo()
         withTimeout(10_000) { while (graph.repository.state.devices.isEmpty()) delay(10) }
         deviceKey = graph.repository.state.selectedKey!!
@@ -111,11 +117,16 @@ class ScheduleChangeTest {
         assertEquals(StoveState.OFF, graph.repository.refresh(deviceKey).state)
     }
 
-    private suspend fun saveInEditor(profileId: Long, entryId: Long, time: String) {
+    private fun openEditor(profileId: Long, entryId: Long): EntryEditorViewModel {
         val alarms = AlarmScheduler(graph.context, graph.schedules, graph.settings, graph.db, clock, graph.log)
         val handle = SavedStateHandle(mapOf("profileId" to profileId, "entryId" to entryId))
         val vm = EntryEditorViewModel(handle, graph.schedules, graph.runner, graph.repository, graph.settings, alarms)
         waitFor("editor loaded") { vm.state.value.loaded }
+        return vm
+    }
+
+    private fun saveInEditor(profileId: Long, entryId: Long, time: String) {
+        val vm = openEditor(profileId, entryId)
         vm.update { it.copy(time = LocalTime.parse(time), days = DayOfWeek.entries.toSet(), power = PowerChoice.ON) }
         vm.save()
         waitFor("entry saved") { vm.state.value.saved }
@@ -288,5 +299,69 @@ class ScheduleChangeTest {
         at("18:06")
         assertEquals(0, graph.runner.run().executed)
         assertEquals(StoveState.OFF, graph.repository.refresh(deviceKey).state)
+    }
+
+    /** 'On' at 18:00 and 'Off' at 18:02, both still pending at 18:05: only 'Off' counts, whichever was edited. */
+    private suspend fun assertOnlyOffCounts(edit: (on: ScheduleEntry, off: ScheduleEntry) -> ScheduleEntry) {
+        val first = addEntry("18:00", on)
+        val second = addEntry("18:02", off)
+        at("18:05")
+        val edited = edit(first, second)
+        graph.runner.change { graph.schedules.saveEntry(edited.copy(actions = edited.actions + water)) }
+        at("18:06")
+        graph.runner.run()
+        assertEquals(ExecResult.SUPERSEDED.name, rowOf(first).result)
+        assertEquals(ExecResult.ALREADY_SET.name, rowOf(second).result)
+        assertEquals(0, graph.demo.writeCalls)
+        assertEquals(StoveState.OFF, graph.repository.refresh(deviceKey).state)
+    }
+
+    @Test fun editedPendingOffStillReplacesAnEarlierOn() = runBlocking<Unit> { assertOnlyOffCounts { _, second -> second } }
+
+    @Test fun editedPendingOnIsStillReplacedByALaterOff() = runBlocking<Unit> { assertOnlyOffCounts { first, _ -> first } }
+
+    @Test fun editedPendingEntryRunsAfterAnEarlierOne() = runBlocking<Unit> {
+        val first = addEntry("18:00", on)
+        val second = addEntry("18:02", water)
+        at("18:05")
+        graph.runner.change { graph.schedules.saveEntry(second.copy(actions = listOf(water, ScheduleAction.PowerLevel(BigDecimal(4))))) }
+        // all rows share the same clock time, so record the order of their updates
+        val sql = graph.db.openHelper.writableDatabase
+        sql.execSQL("CREATE TABLE update_order (seq INTEGER PRIMARY KEY AUTOINCREMENT, entryId INTEGER)")
+        sql.execSQL(
+            "CREATE TRIGGER record_update AFTER UPDATE ON execution_log " +
+                "BEGIN INSERT INTO update_order (entryId) VALUES (NEW.entryId); END",
+        )
+        at("18:06")
+        assertEquals(2, graph.runner.run().executed)
+        val order = sql.query("SELECT entryId FROM update_order ORDER BY seq").use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+        assertEquals(listOf(first.id, second.id), order)
+        assertEquals(listOf(ExecResult.SUCCESS.name, ExecResult.SUCCESS.name), log().map { it.result })
+    }
+
+    @Test fun editedPendingEntryOutsideTheWindowIsMissedNotFailed() = runBlocking<Unit> {
+        val edited = addEntry("18:00", on)
+        val untouched = addEntry("18:01", water)
+        at("18:05")
+        graph.runner.change { graph.schedules.saveEntry(edited.copy(actions = listOf(on, water))) }
+        at("18:45")
+        assertEquals(0, graph.runner.run().executed)
+        assertEquals(ExecResult.MISSED.name, rowOf(edited).result)
+        assertEquals(ExecResult.MISSED.name, rowOf(untouched).result)
+        assertEquals(0, graph.demo.writeCalls)
+        // one summary for both, no failure notification
+        val manager = graph.context.getSystemService(NotificationManager::class.java)
+        assertEquals(listOf("schedule_missed/$deviceKey"), manager.activeNotifications.map { it.tag }.filter { it.orEmpty().startsWith("schedule") })
+    }
+
+    @Test fun deletingInTheEditorEndsAWaitingRetry() = runBlocking<Unit> {
+        val entry = addEntry("18:00", on)
+        failOffline()
+        at("18:05")
+        val vm = openEditor(entry.profileId, entry.id)
+        vm.delete()
+        waitFor("entry deleted") { vm.state.value.saved }
+        assertEquals(ExecResult.SKIPPED.name, log().single().result)
+        assertNotRun(message = "not run: no longer planned")
     }
 }

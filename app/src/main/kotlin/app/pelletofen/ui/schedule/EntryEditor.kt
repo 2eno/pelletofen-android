@@ -205,7 +205,7 @@ class EntryEditorViewModel @Inject constructor(
     fun delete() {
         val id = _state.value.draft.id
         viewModelScope.launch {
-            if (id != 0L) schedules.deleteEntry(id)
+            if (id != 0L) runner.change { schedules.deleteEntry(id) }
             alarms.reschedule()
             _state.update { it.copy(saved = true) }
         }
