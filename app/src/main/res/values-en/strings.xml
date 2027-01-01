@@ -30,6 +30,7 @@
     <string name="error_not_logged_in">Not signed in.</string>
     <string name="error_http">Cloud error (HTTP %1$d).</string>
     <string name="error_stove_not_responding">The stove did not answer within %1$d s. Is it offline?</string>
+    <string name="error_write_auth_rejected">The cloud rejected the command (session expired). It is unclear whether it ran – please check the state and try again.</string>
     <string name="error_write_not_confirmed">The stove did not confirm the command.</string>
     <string name="error_protocol">Unexpected cloud response: %1$s</string>
     <string name="reject_alarm">Not possible: the stove reports an alarm.</string>

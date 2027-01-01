@@ -40,6 +40,7 @@
     <string name="error_not_logged_in">Nicht angemeldet.</string>
     <string name="error_http">Cloud-Fehler (HTTP %1$d).</string>
     <string name="error_stove_not_responding">Der Ofen hat nicht innerhalb von %1$d s geantwortet. Ist er offline?</string>
+    <string name="error_write_auth_rejected">Die Cloud hat den Befehl abgelehnt (Anmeldung abgelaufen). Ob er ausgeführt wurde, ist unklar – bitte Zustand prüfen und erneut versuchen.</string>
     <string name="error_write_not_confirmed">Der Ofen hat den Befehl nicht bestätigt.</string>
     <string name="error_protocol">Unerwartete Antwort der Cloud: %1$s</string>
     <string name="reject_alarm">Nicht möglich: Am Ofen steht ein Alarm an.</string>

@@ -43,6 +43,9 @@ sealed class StoveException(message: String, cause: Throwable? = null) : Excepti
     /** The cloud accepted a write but the stove did not confirm it (no "Cmd"). */
     class WriteNotConfirmed(val status: String?) : StoveException("write not confirmed (status '${status ?: "-"}')")
 
+    /** The cloud answered a write with 401. The command may or may not have run: read the state before retrying. */
+    class WriteAuthRejected : StoveException("write rejected with HTTP 401 (state unknown, not repeated)")
+
     /** Response could not be interpreted. */
     class Protocol(message: String) : StoveException(message)
 }
