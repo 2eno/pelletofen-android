@@ -21,6 +21,7 @@ import app.pelletofen.data.db.ExecutionLogEntity
 import app.pelletofen.data.repo.StoveRepository
 import app.pelletofen.data.repo.StoveUiState
 import app.pelletofen.data.schedule.ScheduleRepository
+import app.pelletofen.data.schedule.ScheduleRunner
 import app.pelletofen.data.settings.AppSettings
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.notify.Notifier
@@ -86,6 +87,7 @@ enum class ExportFormat { HOME_ASSISTANT, TEXT }
 class SchedulesViewModel @Inject constructor(
     private val repository: StoveRepository,
     private val schedules: ScheduleRepository,
+    private val runner: ScheduleRunner,
     private val settingsRepository: SettingsRepository,
     private val db: AppDatabase,
     private val alarms: AlarmScheduler,
@@ -147,9 +149,10 @@ class SchedulesViewModel @Inject constructor(
 
     private fun key(): String? = repository.state.selectedKey
 
+    /** Every change of the schedules goes through the runner, so that times already past are not executed. */
     private fun launchChange(block: suspend () -> Unit) {
         viewModelScope.launch {
-            block()
+            runner.change(block)
             changed()
         }
     }
@@ -198,7 +201,12 @@ class SchedulesViewModel @Inject constructor(
 
     fun deleteException(id: Long) = launchChange { schedules.deleteException(id) }
 
-    fun setPaused(paused: Boolean) = launchChange { settingsRepository.update { it.copy(schedulesPaused = paused) } }
+    fun setPaused(paused: Boolean) {
+        viewModelScope.launch {
+            if (paused) settingsRepository.update { it.copy(schedulesPaused = true) } else runner.resume()
+            changed()
+        }
+    }
 
     fun export(uri: Uri, format: ExportFormat) {
         val set = state.value.set

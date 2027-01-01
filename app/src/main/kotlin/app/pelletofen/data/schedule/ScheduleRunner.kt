@@ -1,6 +1,7 @@
 package app.pelletofen.data.schedule
 
 import android.content.Context
+import androidx.room.withTransaction
 import app.pelletofen.R
 import app.pelletofen.core.backend.StoveException
 import app.pelletofen.core.command.CommandRejected
@@ -20,6 +21,7 @@ import app.pelletofen.data.db.ScheduleStateEntity
 import app.pelletofen.data.repo.CommandResult
 import app.pelletofen.data.repo.CommandSource
 import app.pelletofen.data.repo.StoveRepository
+import app.pelletofen.data.settings.AppSettings
 import app.pelletofen.data.settings.NotificationType
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.notify.Notifier
@@ -108,24 +110,110 @@ class ScheduleRunner @Inject constructor(
         }
     }
 
+    /**
+     * Applies a change of the schedules made by the user. What is planned only since [block], but for a
+     * time that has already passed, is logged as skipped, so that no run executes it afterwards.
+     * An open attempt that [block] withdraws ends here, so that undoing the change does not revive it.
+     * Occurrences that were planned before and are still waiting are left to be caught up.
+     *
+     * Does not wait for the [mutex], which a run holds during its stove reads. The transaction is enough: a
+     * run that sees the changed schedules also sees the log rows, and a logged occurrence is never due.
+     */
+    suspend fun change(block: suspend () -> Unit) {
+        val s = settings.current()
+        db.withTransaction {
+            val now = clock.instant()
+            val devices = db.devices().all(s.demoMode).map { it.key }
+            val before = devices.associateWith { key -> plannedSinceCheckpoint(key, now, s).associateBy { it.key } }
+            block()
+            for (key in devices) {
+                withdrawOpenAttempts(key, now)
+                plannedSinceCheckpoint(key, now, s).forEach { withdrawPlannedLate(key, before.getValue(key)[it.key], it) }
+            }
+        }
+    }
+
+    /**
+     * Switches paused schedules on again. What fell due until now is logged as paused first, exactly as
+     * a run during the pause would have done. Does not wait for a run either, see [change].
+     */
+    suspend fun resume() {
+        val s = settings.current()
+        if (!s.schedulesPaused) return
+        db.withTransaction {
+            val now = clock.instant()
+            for (key in db.devices().all(s.demoMode).map { it.key }) {
+                logPaused(key, plannedSinceCheckpoint(key, now, s), pendingRows(key, now), now)
+            }
+        }
+        settings.update { it.copy(schedulesPaused = false) }
+    }
+
+    private suspend fun plannedSinceCheckpoint(deviceKey: String, now: Instant, s: AppSettings): List<Occurrence> {
+        val checkpoint = db.log().checkpoint(deviceKey)?.let(Instant::ofEpochMilli) ?: now.minus(catchUpWindow(s))
+        return ScheduleCalculator.occurrences(schedules.load(deviceKey), lookback(checkpoint, now), now, clock.zone, includeEmpty = true)
+    }
+
+    /**
+     * Withdraws the actions of the past occurrence [o] that were not part of it [before] the change.
+     * Actions that were already planned and have not been executed yet stay open for the next run.
+     */
+    private suspend fun withdrawPlannedLate(deviceKey: String, before: Occurrence?, o: Occurrence) {
+        val kept = before?.entry?.actions.orEmpty().filter { it in o.entry.actions }
+        if (before != null && kept.size == o.entry.actions.size) return
+        // both inserts are ignored if the occurrence already has a log row
+        if (kept.isEmpty()) {
+            logFinal(deviceKey, o, o.entry.actions, ExecResult.SKIPPED, PLANNED_LATE)
+        } else {
+            // the next run treats it like any other open attempt
+            insertRow(deviceKey, o, kept, ExecResult.RETRY, null)
+        }
+    }
+
+    /** Ends open attempts that are no longer planned and drops their actions that are no longer part of the entry. */
+    private suspend fun withdrawOpenAttempts(deviceKey: String, now: Instant) {
+        val set = schedules.load(deviceKey)
+        for (row in pendingRows(deviceKey, now)) {
+            val stored = ScheduleAction.decode(row.actions)
+            val open = stillPlanned(row, stored, set)
+            if (open == null) {
+                db.log().update(row.copy(result = ExecResult.SKIPPED.name, executedAt = now.toEpochMilli(), message = NOT_PLANNED))
+            } else if (open.size < stored.size) {
+                db.log().update(row.copy(actions = ScheduleAction.encode(open)))
+            }
+        }
+    }
+
+    private suspend fun logPaused(deviceKey: String, due: List<Occurrence>, pending: List<ExecutionLogEntity>, now: Instant) {
+        due.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.PAUSED_USER, null) }
+        pending.forEach { db.log().update(it.copy(result = ExecResult.PAUSED_USER.name, executedAt = now.toEpochMilli())) }
+    }
+
+    /** RETRY rows, and RUNNING rows of a run that was killed (process death): they are attempted again. */
+    private suspend fun pendingRows(deviceKey: String, now: Instant): List<ExecutionLogEntity> {
+        val stale = db.log().withResult(deviceKey, ExecResult.RUNNING.name).filter {
+            Duration.between(Instant.ofEpochMilli(it.scheduledAt), now) > STALE_RUNNING
+        }
+        return (db.log().withResult(deviceKey, ExecResult.RETRY.name) + stale).sortedWith(compareBy({ it.scheduledAt }, { it.entryId }))
+    }
+
+    private fun catchUpWindow(s: AppSettings): Duration = Duration.ofMinutes(s.catchUpMinutes.coerceAtLeast(MIN_WINDOW_MINUTES).toLong())
+
+    private fun lookback(checkpoint: Instant, now: Instant): Instant = maxOf(checkpoint, now.minus(MAX_LOOKBACK))
+
     private suspend fun runDevice(deviceKey: String, deviceName: String): RunReport {
         val s = settings.current()
         val now = clock.instant()
-        val window = Duration.ofMinutes(s.catchUpMinutes.coerceAtLeast(MIN_WINDOW_MINUTES).toLong())
+        val window = catchUpWindow(s)
         val set = schedules.load(deviceKey)
         val stored = db.log().checkpoint(deviceKey)?.let(Instant::ofEpochMilli)
         val checkpoint = stored ?: now.minus(window)
         // first run: keep the start of its window, so an interrupted run does not move it
         if (stored == null) saveCheckpoint(deviceKey, checkpoint)
-        val from = maxOf(checkpoint, now.minus(MAX_LOOKBACK))
-        val due = ScheduleCalculator.occurrences(set, from, now, clock.zone, includeEmpty = true)
+        // read before the log rows are checked below: a concurrent [change] can then not put an occurrence in both lists
+        val retries = pendingRows(deviceKey, now)
+        val due = ScheduleCalculator.occurrences(set, lookback(checkpoint, now), now, clock.zone, includeEmpty = true)
             .filter { db.log().byKey(it.key) == null }
-        // RETRY rows, and RUNNING rows of a run that was killed (process death) are attempted again
-        val stale = db.log().withResult(deviceKey, ExecResult.RUNNING.name).filter {
-            Duration.between(Instant.ofEpochMilli(it.scheduledAt), now) > STALE_RUNNING
-        }
-        val retries = (db.log().withResult(deviceKey, ExecResult.RETRY.name) + stale)
-            .sortedWith(compareBy({ it.scheduledAt }, { it.entryId }))
         // The checkpoint only advances once every due occurrence has a log row. An interrupted run
         // (cancelled worker, process death) finds the others again; byKey skips the logged ones.
         if (due.isEmpty() && retries.isEmpty()) {
@@ -134,8 +222,7 @@ class ScheduleRunner @Inject constructor(
         }
 
         if (s.schedulesPaused) {
-            due.forEach { logFinal(deviceKey, it, it.entry.actions, ExecResult.PAUSED_USER, null) }
-            retries.forEach { db.log().update(it.copy(result = ExecResult.PAUSED_USER.name, executedAt = now.toEpochMilli())) }
+            logPaused(deviceKey, due, retries, now)
             saveCheckpoint(deviceKey, now)
             return RunReport(0, false)
         }
@@ -195,11 +282,13 @@ class ScheduleRunner @Inject constructor(
 
     /**
      * The actions of an earlier [row] that no later occurrence has taken over: neither a logged one
-     * (whatever its result, the plan has moved on) nor one that is about to run.
+     * (whatever its result, the plan has moved on) nor one that is about to run. An occurrence that was
+     * planned only after its time does not count: it never applied.
      */
     private suspend fun notTakenOver(row: ExecutionLogEntity, actions: List<ScheduleAction>, planned: List<PlannedRun>): List<ScheduleAction> {
         val logged = db.log().recent(row.deviceKey)
             .filter { it.scheduledAt > row.scheduledAt || (it.scheduledAt == row.scheduledAt && it.entryId > row.entryId) }
+            .filter { it.message != PLANNED_LATE }
             .flatMap { ScheduleAction.decode(it.actions) }
         val later = (logged + planned.flatMap { it.actions }).map { it.groupKey }.toSet()
         return actions.filter { it.groupKey !in later }
@@ -224,7 +313,17 @@ class ScheduleRunner @Inject constructor(
         return if (id == -1L) null else row.copy(id = id)
     }
 
-    private suspend fun logFinal(deviceKey: String, o: Occurrence, actions: List<ScheduleAction>, result: ExecResult, message: String?) {
+    private suspend fun logFinal(deviceKey: String, o: Occurrence, actions: List<ScheduleAction>, result: ExecResult, message: String?) =
+        insertRow(deviceKey, o, actions, result, message, executedAt = clock.millis())
+
+    private suspend fun insertRow(
+        deviceKey: String,
+        o: Occurrence,
+        actions: List<ScheduleAction>,
+        result: ExecResult,
+        message: String?,
+        executedAt: Long? = null,
+    ) {
         db.log().insert(
             ExecutionLogEntity(
                 deviceKey = deviceKey,
@@ -232,7 +331,7 @@ class ScheduleRunner @Inject constructor(
                 entryId = o.entry.id,
                 profileName = o.profile.name,
                 scheduledAt = o.instant.toEpochMilli(),
-                executedAt = clock.millis(),
+                executedAt = executedAt,
                 actions = ScheduleAction.encode(actions),
                 result = result.name,
                 message = message,
@@ -452,6 +551,7 @@ class ScheduleRunner @Inject constructor(
         const val MAX_ATTEMPTS = 3
         const val MIN_WINDOW_MINUTES = 5
         private const val NOT_PLANNED = "not run: no longer planned"
+        private const val PLANNED_LATE = "not run: planned after its time"
         val MAX_LOOKBACK: Duration = Duration.ofHours(48)
         val STALE_RUNNING: Duration = Duration.ofMinutes(10)
     }

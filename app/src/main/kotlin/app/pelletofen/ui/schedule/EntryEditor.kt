@@ -68,6 +68,7 @@ import app.pelletofen.core.schedule.ScheduleValidator
 import app.pelletofen.core.stove.StoveView
 import app.pelletofen.data.repo.StoveRepository
 import app.pelletofen.data.schedule.ScheduleRepository
+import app.pelletofen.data.schedule.ScheduleRunner
 import app.pelletofen.data.settings.AppSettings
 import app.pelletofen.data.settings.SettingsRepository
 import app.pelletofen.data.settings.TemperatureUnit
@@ -154,6 +155,7 @@ data class EntryEditorUi(
 class EntryEditorViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val schedules: ScheduleRepository,
+    private val runner: ScheduleRunner,
     private val repository: StoveRepository,
     private val settings: SettingsRepository,
     private val alarms: AlarmScheduler,
@@ -194,7 +196,7 @@ class EntryEditorViewModel @Inject constructor(
         val ui = _state.value
         if (ui.issues.isNotEmpty()) return
         viewModelScope.launch {
-            schedules.saveEntry(ui.draft.toEntry())
+            runner.change { schedules.saveEntry(ui.draft.toEntry()) }
             alarms.reschedule()
             _state.update { it.copy(saved = true) }
         }

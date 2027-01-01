@@ -56,7 +56,7 @@ object Fixtures {
 fun TestGraph.schedulesViewModel(): SchedulesViewModel {
     WorkManagerTestInitHelper.initializeTestWorkManager(context)
     return SchedulesViewModel(
-        repository, schedules, settings, db,
+        repository, schedules, runner, settings, db,
         AlarmScheduler(context, schedules, settings, db, clock, log),
         WorkScheduler(context, settings, schedules, scope),
         notifier, clock, context,
