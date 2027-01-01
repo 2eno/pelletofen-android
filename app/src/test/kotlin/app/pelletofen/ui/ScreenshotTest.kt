@@ -7,6 +7,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import app.pelletofen.core.command.StoveCommand
+import app.pelletofen.core.schedule.Occurrence
+import app.pelletofen.core.schedule.Profile
+import app.pelletofen.core.schedule.ScheduleAction
+import app.pelletofen.core.schedule.ScheduleEntry
 import app.pelletofen.data.repo.CommandProgress
 import app.pelletofen.data.settings.ThemeMode
 import app.pelletofen.ui.dashboard.DashboardActions
@@ -15,6 +19,10 @@ import app.pelletofen.ui.dashboard.DashboardUi
 import app.pelletofen.ui.theme.PelletTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.math.BigDecimal
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +50,14 @@ class ScreenshotTest {
         override fun dismissCommand() = Unit
     }
 
+    private val today = LocalDate.of(2026, 12, 1)
+
+    private fun eveningOff(): Occurrence {
+        val entry = ScheduleEntry(1, 1, DayOfWeek.entries.toSet(), LocalTime.of(22, 30), listOf(ScheduleAction.Power(false)))
+        val instant = today.atTime(entry.time).atZone(ZoneId.systemDefault()).toInstant()
+        return Occurrence(entry, Profile(1, "Werktag", active = true), today, instant)
+    }
+
     private fun shot(name: String, theme: ThemeMode = ThemeMode.LIGHT, content: @Composable () -> Unit) {
         compose.setContent { PelletTheme(themeMode = theme, dynamicColor = false, content = content) }
         compose.onRoot().captureRoboImage("screenshots/$name.png")
@@ -53,7 +69,7 @@ class ScreenshotTest {
         val state = Fixtures.state().copy(
             command = CommandProgress(1, Fixtures.device.key, StoveCommand.SetValue("power_set", BigDecimal(3)), CommandProgress.Phase.CONFIRMED, Fixtures.t0),
         )
-        DashboardContent(DashboardUi(state), noop, now = Fixtures.t0.plusSeconds(300))
+        DashboardContent(DashboardUi(state, next = eveningOff(), today = today), noop, now = Fixtures.t0.plusSeconds(300))
     }
 
     @Test
@@ -197,6 +213,10 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
     fun dashboardEnglish() = shot("dashboard_english") {
-        DashboardContent(DashboardUi(Fixtures.state(view = Fixtures.view(language = "ENG"))), noop, now = Fixtures.t0.plusSeconds(300))
+        DashboardContent(
+            DashboardUi(Fixtures.state(view = Fixtures.view(language = "ENG")), next = eveningOff(), today = today),
+            noop,
+            now = Fixtures.t0.plusSeconds(300),
+        )
     }
 }
