@@ -127,7 +127,14 @@ class EntryEditorTest {
         val profile = graph.schedules.addProfile(graph.repository.state.selectedKey!!, "Werktag")
         val alarms = AlarmScheduler(graph.context, graph.schedules, graph.settings, graph.db, clock, graph.log)
         val vm =
-            EntryEditorViewModel(SavedStateHandle(mapOf("profileId" to profile, "entryId" to 0L)), graph.schedules, graph.repository, graph.settings, alarms)
+            EntryEditorViewModel(
+                SavedStateHandle(mapOf("profileId" to profile, "entryId" to 0L)),
+                graph.schedules,
+                graph.runner,
+                graph.repository,
+                graph.settings,
+                alarms,
+            )
         vm.load(profile, 0)
         vm.update { it.copy(time = LocalTime.of(6, 30)) }
         vm.save()
